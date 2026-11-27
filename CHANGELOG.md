@@ -1,0 +1,78 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
+follows [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [4.0.0] — 2026-11-27
+
+First published release. The code is the reviewed 4.0 (kariricode-sse-v4.0,
+2026-03-03), brought to KaririCode Spec V4.3.3 before publication; the fixes
+below were found on the way.
+
+### Security
+
+- A value could split an event on the wire. The id and the event type were
+  written as given, and data was split at LF only, while a browser also ends
+  a line at a lone CR: `"hi\revent: admin"` in the data, or a line break in
+  an id, reached the client as fields the server never set. Ids with CR, LF
+  or NUL and event types with CR or LF are now refused when the event is
+  built (1600, 1601), and data and comment text are split at CR LF, LF and
+  CR (ADR-002).
+
+### Fixed
+
+- `EventStore::since()` returned an empty list both when the client was up
+  to date and when its id had been evicted, so a client that fell too far
+  behind silently missed events. It now returns `null` for an id the store
+  does not hold (ADR-005).
+- When an id repeated, replay started after its first occurrence and sent
+  events the client already had; the lookup now starts from the newest
+  event.
+- Removing the output buffers looped forever when one refused removal.
+- `close()` closed a stream the caller passed in; the emitter now closes
+  only the `php://output` stream it opened.
+- `fwrite()` may write part of a frame; the rest is now written, or the
+  write fails as a whole.
+- A closed emitter reopened `php://output` and sent headers again when
+  `emit()` came after `close()` without a `start()`; it now throws 1622.
+- `SseNormalizer` claimed any request whose Accept header contained the
+  text `text/event-stream`, including `text/event-streamx` and q=0, and
+  `normalize()` relied on `assert()` for a request it did not claim. It now
+  parses the media ranges (RFC 9110 §12.5.1) and throws 1630.
+- A negative retry, a negative emitter delay and a store capacity below 1
+  were accepted.
+- README examples called `InMemoryEventStore(maxEvents: ...)` (the argument
+  is `capacity`), passed a possibly null Last-Event-ID to `since()`, and
+  claimed no dependency but kariricode/contract.
+
+### Changed
+
+- **Breaking.** `SseException` is replaced by four final classes on
+  kariricode/exception family bases, with codes 1600–1699 under the prefix
+  SSE: `InvalidEventException` and `UnsupportedRequestException`
+  (Validation), `InvalidConfigurationException` (Configuration) and
+  `StreamException` (Runtime) (ADR-003).
+- **Breaking.** `EventStore` extends `\Countable` and `since()` returns
+  `?array`.
+- `SseNormalizer::METHOD` names the pseudo-method "SSE" that event-stream
+  routes are registered under; SPEC-001 and the README said `SSE_SUBSCRIBE`,
+  which the code never used.
+- PHP warnings of a failed write are silenced without the `@` operator.
+- Every type documents its role, ARFA principle, preconditions,
+  thread-safety, side effects, an example and references (§17).
+- `composer.json`: `php` `^8.4`, `kariricode/exception` `^2.0.2`, G4 metadata
+  in `extra.kariricode`, no `require-dev`.
+
+### Added
+
+- Quality gates through KaririCode Devkit with the configs in the repository
+  (ADR-004): PHPStan max, Psalm level 1, PER-CS, §13 complexity, Infection
+  (MSI ≥ 80), composer audit of runtime and toolchain, secret scan, CycloneDX
+  SBOM, CI pinned by commit SHA.
+- Conformance suite (`tests/Conformance`): Spec V4.3.3 rules over every type
+  and the code block against the ecosystem registry.
+- ADR-002 to ADR-005, the amendment to ADR-001, SPEC-001 for 4.0.0,
+  `docs/quality/QD-V433-COMPLIANCE.md`, SECURITY.md and CONTRIBUTING.md.

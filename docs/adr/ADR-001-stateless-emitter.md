@@ -1,94 +1,82 @@
-# ADR-001: Stateless Emitter Design
+# ADR-001 — An Emitter Without an Event Loop
 
-## Status
-
-Accepted — V4.0.0
-
-## Date
-
-2026-03-03
+**Status:** Accepted; amended 2026-11-27 for 4.0.0 (stream ownership, writes)
+**Date:** 2026-03-03
 
 ## Context
 
-Server-Sent Events (SSE) is a simple unidirectional protocol: the server sends a text stream of events to the client over a long-lived HTTP connection. The protocol is defined in the WHATWG HTML Living Standard §9.2.
-
-### Design Tension
-
-SSE libraries fall into two camps:
-
-1. **Framework-integrated** — tied to a specific HTTP framework (Laravel's broadcasting, Symfony's Mercure). Reuse across frameworks is impossible.
-2. **Standalone** — raw output writing with no structure. Easy to use but no reconnection support, event typing, or connection state tracking.
+Server-Sent Events (WHATWG HTML §9.2) are a one-way stream: the server holds
+an HTTP response open and writes text events to it. PHP libraries for it
+fall into two groups. Framework-bound ones (Laravel broadcasting, Symfony's
+Mercure bridge) cannot be reused elsewhere. Bare ones write to the output
+with no structure: no reconnection support, no event typing, no connection
+state. kariricode/sse needs the primitives in between, usable from php-fpm
+and from long-running servers.
 
 ## Decision
 
-Implement a minimal, framework-independent `SseEmitter` that manages the SSE lifecycle:
+`SseEmitter` manages one connection through the lifecycle
 
 ```
-start() → [emit(event) | ping()]* → close()
+start() → (emit(event) | ping())* → close()
 ```
-
-### SseEmitter Responsibilities
 
 | Method | Responsibility |
 |---|---|
-| `start()` | Send SSE headers, disable output buffering |
-| `emit(SseEvent)` | Serialize event to SSE format, write, flush |
-| `ping()` | Send comment-only keepalive (`: ping`) |
-| `isConnected()` | Check if the client is still connected |
-| `close()` | Flush remaining output, restore output buffering |
+| `start()` | with the SAPI output: send the headers, end the output buffers, turn on implicit flush; then write the reconnection delay |
+| `emit(SseEvent)` | serialize the event, write it whole, flush |
+| `ping()` | write a comment line that keeps idle proxies from closing the connection |
+| `isConnected()` | `connection_aborted()` with the SAPI output, `feof()` on a given stream |
+| `close()` | end the stream; a second call does nothing |
 
-### SseEvent (Immutable Value Object)
-
-```php
-new SseEvent(
-    data: '{"temperature": 22.5}',
-    event: 'sensor.update',     // optional: event type
-    id: 'evt-42',               // optional: last-event-id for reconnection
-    retry: 5000,                // optional: reconnect interval in ms
-);
-```
-
-### EventSerializer
-
-Converts `SseEvent` to the SSE wire format per WHATWG §9.2.6:
-
-```
-event: sensor.update
-id: evt-42
-retry: 5000
-data: {"temperature": 22.5}
-
-```
-
-Multi-line data is split into multiple `data:` lines. Empty lines terminate events.
-
-### Why No Built-in Event Loop
-
-SSE is a blocking protocol in PHP's SAPI model — the server holds the connection open and writes events synchronously. An event loop would require `kariricode/event-loop` as a dependency. Instead, the emitter provides the low-level write/flush primitives and callers compose their own loop:
+The emitter has no event loop. The caller composes one, so it can use
+whatever concurrency it already has:
 
 ```php
 $emitter->start();
 while ($emitter->isConnected()) {
-    $event = $source->next();
-    $emitter->emit($event);
+    $emitter->emit($source->next());
 }
 $emitter->close();
 ```
 
+Amendment for 4.0.0:
+
+- A stream given to the constructor belongs to the caller: it gets no
+  headers and `close()` does not close it. The emitter closes only the
+  `php://output` stream it opened itself.
+- A write goes on until the whole frame is written, since `fwrite()` may
+  write part of it; a refused write closes the emitter and throws
+  `StreamException` (1621). That is how the server learns the client left:
+  SSE has no close frame.
+- PHP's warnings about a broken pipe are silenced for the write, without the
+  `@` operator; the return value is what the emitter acts on.
+- A closed emitter cannot start again, and an output buffer that refuses
+  removal ends the loop that removes them, instead of spinning.
+
 ## Consequences
 
-### Positive
+- No framework or event-loop dependency: php-fpm, Apache, ReactPHP, Swoole
+  and RoadRunner can all drive it.
+- Each connection holds a PHP process or fiber for its lifetime; the caller
+  owns multiplexing.
+- Tests and servers that own the connection pass a stream and read the exact
+  bytes; the SAPI path (headers, buffers, `connection_aborted()`) runs only
+  under a web SAPI and is not covered by the unit suite.
 
-- Zero framework coupling — works with any PHP SAPI (Apache, Nginx+php-fpm, Swoole, RoadRunner).
-- No event loop dependency — callers choose their concurrency model.
-- `EventStore` contract enables replay on reconnection via `Last-Event-ID`.
+## Alternatives Considered
 
-### Negative
-
-- No built-in multiplexing — each SSE connection occupies a PHP process/fiber.
-- Caller must implement their own event source and loop logic.
+- **A built-in loop over a callback or generator.** Rejected: it would pick
+  a concurrency model for the caller, and need kariricode/eventloop.
+- **An output port with SAPI and stream adapters.** Not chosen for 4.0.0:
+  the constructor's optional stream gives tests and servers the same
+  control with one class. It stays open if a third transport appears.
+- **Closing a given stream in `close()`.** Rejected: the emitter did not open
+  it, and the caller may still need it (a server writing the response end).
 
 ## References
 
-- WHATWG HTML Living Standard §9.2: https://html.spec.whatwg.org/multipage/server-sent-events.html
-- ARFA 1.3 — P1 (Immutable State): SseEvent is `final readonly`
+- WHATWG HTML §9.2 (Server-sent events) and §9.2.4 (reconnection).
+- RFC 9110 §8.3 (Content-Type).
+- ADR-002 (wire format), ADR-005 (replay).
+- https://html.spec.whatwg.org/multipage/server-sent-events.html
