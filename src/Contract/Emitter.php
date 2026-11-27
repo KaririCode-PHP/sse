@@ -7,49 +7,49 @@ namespace KaririCode\Sse\Contract;
 use KaririCode\Sse\Event\SseEvent;
 
 /**
- * Emits Server-Sent Events to a connected client (WHATWG §9.2).
+ * Sends Server-Sent Events to one connected client. The lifecycle is
+ * start() → (emit() | ping())* → close(): start() opens the stream (headers
+ * and the first reconnection delay), emit() writes one event, ping() writes
+ * a comment that keeps idle proxies from closing the connection, and
+ * isConnected() reports whether the client is still there, since SSE has no
+ * close frame. Pair an emitter with an EventStore to replay what a
+ * reconnecting client missed.
  *
- * ARFA 1.3 P2 (Reactive Flow Composition): terminal stage of the
- * SSE pipeline — handlers produce {@see SseEvent} objects, the emitter
- * serializes and writes them to the output stream.
+ * ARFA 1.3: P2 (terminal stage of the emit pipeline). Spec V4.3.3:
+ * interface without the "Interface" suffix (§16.3).
  *
- * Spec V4.0 §1.3: interface without "Interface" suffix.
+ * Preconditions: emit() and ping() start the stream when start() was not
+ * called; nothing may be written after close().
  *
- * Implementations handle HTTP headers (Content-Type, Cache-Control),
- * output buffering, and flush semantics. The emitter is responsible
- * for detecting client disconnects (connection_aborted()).
+ * Thread-safety: an emitter owns one client connection; use it from the
+ * fiber that serves that client.
  *
- * For Last-Event-ID reconnection replay, pair the emitter with an
- * {@see EventStore} that buffers emitted events. On reconnect,
- * replay events via since() before resuming the live stream
- * (WHATWG §9.2.4).
+ * Side effects: writes to the client connection; start() sends HTTP headers
+ * when the emitter writes to the SAPI output.
+ *
+ * Example:
+ *
+ *     $emitter->start();
+ *     while ($emitter->isConnected()) {
+ *         $emitter->emit(SseEvent::message($feed->next()));
+ *     }
+ *
+ * References: WHATWG HTML §9.2; ADR-001.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html
  */
 interface Emitter
 {
-    /**
-     * Initializes the SSE stream (headers + output buffer config).
-     *
-     * MUST be called before any emit(). Sends:
-     *   Content-Type: text/event-stream
-     *   Cache-Control: no-cache
-     *   Connection: keep-alive
-     *   X-Accel-Buffering: no (nginx proxy buffering bypass)
-     */
+    /** Opens the stream; a second call does nothing. */
     public function start(): void;
 
     public function emit(SseEvent $event): void;
 
-    /**
-     * Sends a keep-alive comment to prevent idle-timeout disconnects.
-     */
+    /** Writes a keep-alive comment. */
     public function ping(): void;
 
     public function isConnected(): bool;
 
-    /**
-     * Ends the SSE stream gracefully.
-     */
+    /** Ends the stream; a second call does nothing. */
     public function close(): void;
 }

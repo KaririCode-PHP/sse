@@ -4,37 +4,45 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Event;
 
+use KaririCode\Sse\Exception\InvalidEventException;
+
 /**
- * Immutable Server-Sent Event per WHATWG HTML Living Standard §9.2.
+ * One Server-Sent Event: a payload with an optional event type, id and
+ * reconnection delay (WHATWG HTML §9.2). The wire format is line-based, so
+ * a line break inside the id or the event type would end the field early
+ * and let the rest of the value pose as another field; the constructor
+ * refuses such values, and EventSerializer splits multi-line data into one
+ * `data:` field per line. Withers return a new event, so one instance can go
+ * to many emitters and to the store.
  *
- * ARFA 1.3 P1 (Immutable State Transformation): readonly class.
- * Wither methods (withId, withRetry) return new instances — the
- * original event is never mutated, enabling safe reuse across
- * multiple emitters or store operations.
+ * ARFA 1.3: P1 (immutable state). Spec V4.3.3: Value Object, final
+ * readonly, validated on construction.
  *
- * Spec V4.0: final readonly with static factories.
+ * Preconditions: $id holds no CR, LF or NUL; $event holds no CR or LF;
+ * $retry is zero or more milliseconds (InvalidEventException, 1600–1602).
+ * $data may hold any text, line breaks included.
  *
- * SSE wire format (text/event-stream):
- *   event: <type>\n
- *   id: <id>\n
- *   retry: <ms>\n
- *   data: <line1>\n
- *   data: <line2>\n
- *   \n
+ * Thread-safety: immutable; safe to share between fibers.
  *
- * The empty line (\n\n) terminates the event. Multi-line data
- * is split across multiple "data:" fields, joined by \n on the
- * client side (WHATWG §9.2.6 step 3).
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $event = SseEvent::named('sensor.update', json_encode($reading, JSON_THROW_ON_ERROR))
+ *         ->withId((string) $sequence)
+ *         ->withRetry(5000);
+ *
+ * References: WHATWG HTML §9.2.6 (event stream interpretation); ADR-002.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
  */
 final readonly class SseEvent
 {
     /**
-     * @param string      $data  Event payload (may contain newlines)
-     * @param string|null $event Event type (null = "message" on client)
-     * @param string|null $id    Event ID for Last-Event-ID reconnection
-     * @param int|null    $retry Reconnection delay in milliseconds
+     * @param string      $data  payload; each line becomes one data field
+     * @param string|null $event event type; null dispatches "message" on the client
+     * @param string|null $id    event id, echoed back as Last-Event-ID on reconnection
+     * @param int|null    $retry reconnection delay in milliseconds
      */
     public function __construct(
         public string $data,
@@ -42,13 +50,26 @@ final readonly class SseEvent
         public ?string $id = null,
         public ?int $retry = null,
     ) {
+        if ($id !== null && strpbrk($id, "\r\n\0") !== false) {
+            throw InvalidEventException::idBreaksTheStream();
+        }
+
+        if ($event !== null && strpbrk($event, "\r\n") !== false) {
+            throw InvalidEventException::typeBreaksTheStream();
+        }
+
+        if ($retry !== null && $retry < 0) {
+            throw InvalidEventException::negativeRetry();
+        }
     }
 
+    /** An event the client dispatches as "message". */
     public static function message(string $data): self
     {
         return new self($data);
     }
 
+    /** An event the client dispatches to listeners of $event. */
     public static function named(string $event, string $data): self
     {
         return new self($data, $event);

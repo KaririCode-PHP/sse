@@ -5,66 +5,82 @@ declare(strict_types=1);
 namespace KaririCode\Sse\Event;
 
 /**
- * Serializes {@see SseEvent} objects into text/event-stream wire format.
+ * Writes SseEvent objects and keep-alive comments in the text/event-stream
+ * format. A client ends a line at CR LF, at a lone LF and at a lone CR, so
+ * data and comment text are split at all three: a CR left inside a data
+ * line would reach the client as a line of its own, and could carry a field
+ * such as `event:` the server never meant to send.
  *
- * ARFA 1.3 P2 (Reactive Flow Composition): pure transformation stage
- * in the emit pipeline — SseEvent → string → output stream.
- * Spec V4.0: final class, zero state, pure function.
+ * ARFA 1.3: P2 (a pure stage of the emit pipeline: event in, frame out).
+ * Spec V4.3.3: stateless service, final.
  *
- * Wire format per WHATWG §9.2.6:
- *   - Each field is "name: value\n"
- *   - Multi-line data is split into multiple "data:" lines
- *   - Event is terminated by an empty line (\n)
- *   - Comment lines start with colon (used for keep-alive)
+ * Preconditions: the event was validated by its constructor, so id and
+ * event type hold no line break (ADR-002).
  *
- * Field order: id → event → retry → data (matches common convention;
- * the spec does not mandate order).
+ * Thread-safety: stateless; safe to share between fibers.
  *
- * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     (new EventSerializer())->serialize(SseEvent::named('tick', "a\r\nb"));
+ *     // "event: tick\ndata: a\ndata: b\n\n"
+ *
+ * References: WHATWG HTML §9.2.5 (event stream format) and §9.2.6;
+ * ADR-002.
+ *
+ * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream
  */
 final class EventSerializer
 {
     /**
-     * Serializes an SseEvent into its wire representation.
-     *
-     * The returned string always ends with "\n\n" (event terminator).
+     * One event, fields in the order id, event, retry, data (the standard
+     * sets no order). The frame ends with the blank line that dispatches it.
      */
     public function serialize(SseEvent $event): string
     {
-        $output = '';
+        $frame = '';
 
         if ($event->id !== null) {
-            $output .= "id: {$event->id}\n";
+            $frame .= 'id: ' . $event->id . "\n";
         }
 
         if ($event->event !== null) {
-            $output .= "event: {$event->event}\n";
+            $frame .= 'event: ' . $event->event . "\n";
         }
 
         if ($event->retry !== null) {
-            $output .= "retry: {$event->retry}\n";
+            $frame .= 'retry: ' . $event->retry . "\n";
         }
 
-        // WHATWG §9.2.6: multi-line data splits across "data:" fields
-        $lines = explode("\n", $event->data);
-        foreach ($lines as $line) {
-            $output .= "data: {$line}\n";
+        foreach (self::lines($event->data) as $line) {
+            $frame .= 'data: ' . $line . "\n";
         }
 
-        $output .= "\n";
-
-        return $output;
+        return $frame . "\n";
     }
 
     /**
-     * Serializes a keep-alive comment.
-     *
-     * WHATWG §9.2.6: lines starting with U+003A (:) are comments,
-     * ignored by the EventSource client. Used to prevent proxy/load
-     * balancer idle-timeout disconnects.
+     * A comment, which the client ignores; proxies see traffic, so an idle
+     * stream is not closed for inactivity. Each line of $text gets its own
+     * colon.
      */
     public function comment(string $text = ''): string
     {
-        return ": {$text}\n\n";
+        $frame = '';
+
+        foreach (self::lines($text) as $line) {
+            $frame .= ': ' . $line . "\n";
+        }
+
+        return $frame . "\n";
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function lines(string $text): array
+    {
+        return preg_split('/\r\n|\r|\n/', $text) ?: [$text];
     }
 }

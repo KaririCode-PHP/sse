@@ -7,33 +7,45 @@ namespace KaririCode\Sse\Contract;
 use KaririCode\Sse\Event\SseEvent;
 
 /**
- * Stores emitted events for Last-Event-ID reconnection replay.
+ * Keeps emitted events so a reconnecting client can catch up. A browser
+ * that reconnects sends the id of the last event it received in the
+ * Last-Event-ID header (WHATWG HTML §9.2.4); since() answers with the events
+ * stored after it. When the store no longer holds that id — it was never
+ * stored, or newer events pushed it out — since() returns null, so the
+ * server can tell "nothing missed" (an empty list) from "too far behind to
+ * replay" and send the full state instead.
  *
- * ARFA 1.3 P1: events stored are immutable {@see SseEvent} objects.
+ * ARFA 1.3: P1 (stores immutable SseEvent objects). Spec V4.3.3: interface
+ * without the "Interface" suffix (§16.3); count() through \Countable.
  *
- * Spec V4.0 §1.3: interface without "Interface" suffix.
+ * Preconditions: only events with a non-empty id can be replayed; stores
+ * may ignore the others.
  *
- * WHATWG §9.2.4: when an EventSource reconnects, the browser sends
- * Last-Event-ID in the request header. The server can replay events
- * since that ID so the client catches up without data loss.
+ * Thread-safety: implementations decide; InMemoryEventStore belongs to one
+ * process, while a Redis or database store can serve many.
  *
- * Implementations may be in-memory (bounded ring buffer), Redis-backed,
- * or database-backed depending on durability requirements.
+ * Side effects: append() and clear() change the store.
+ *
+ * Example:
+ *
+ *     $missed = $store->since($lastEventId);
+ *     foreach ($missed ?? [SseEvent::named('snapshot', $state->json())] as $event) {
+ *         $emitter->emit($event);
+ *     }
+ *
+ * References: WHATWG HTML §9.2.4 (Last-Event-ID); ADR-005.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header
  */
-interface EventStore
+interface EventStore extends \Countable
 {
     public function append(SseEvent $event): void;
 
     /**
-     * Returns all events after the given ID (exclusive).
-     *
-     * @return list<SseEvent>
+     * @return list<SseEvent>|null the events stored after $lastEventId, oldest
+     *                             first; null when the store does not hold that id
      */
-    public function since(string $lastEventId): array;
+    public function since(string $lastEventId): ?array;
 
     public function clear(): void;
-
-    public function count(): int;
 }

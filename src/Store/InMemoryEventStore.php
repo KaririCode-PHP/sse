@@ -6,80 +6,88 @@ namespace KaririCode\Sse\Store;
 
 use KaririCode\Sse\Contract\EventStore;
 use KaririCode\Sse\Event\SseEvent;
+use KaririCode\Sse\Exception\InvalidConfigurationException;
 
 /**
- * Bounded in-memory event store for Last-Event-ID replay (WHATWG §9.2.4).
+ * Keeps the last $capacity events that carry an id, in one PHP process, for
+ * Last-Event-ID replay. Older events drop out as new ones arrive. since()
+ * looks the id up from the newest event backwards, so when an id repeats,
+ * replay starts after its latest occurrence and the client receives no event
+ * twice. Events without an id, or with the empty id that resets the client's
+ * last event id, cannot be replayed and are not stored.
  *
- * ARFA 1.3 P1: stores immutable {@see SseEvent} objects.
+ * ARFA 1.3: P1 (stores immutable SseEvent objects). Spec V4.3.3: final
+ * class, bounded by a capacity checked on construction.
  *
- * Spec V4.0: final class, configurable capacity.
+ * Preconditions: $capacity is at least 1 (InvalidConfigurationException,
+ * 1611). Several server processes need a shared store (Redis, a database)
+ * behind the same EventStore contract.
  *
- * Maintains a ring buffer of the last N events. When a client
- * reconnects with Last-Event-ID, since() returns all events after
- * that ID so the client catches up without data loss.
+ * Thread-safety: not shared between processes; within one, use it from
+ * fibers that do not interleave append() with since().
  *
- * Only events with a non-null ID are stored — events without an ID
- * cannot be replayed (WHATWG §9.2.4: "if the event has no ID, it
- * cannot be used for reconnection").
+ * Side effects: append() and clear() change the buffer.
  *
- * For production use with multiple server processes, replace with a
- * Redis- or database-backed implementation via the {@see EventStore}
- * contract.
+ * Example:
+ *
+ *     $store = new InMemoryEventStore(capacity: 500);
+ *     $store->append(SseEvent::message('a')->withId('1'));
+ *     $store->append(SseEvent::message('b')->withId('2'));
+ *     $store->since('1');    // [the event with id 2]
+ *     $store->since('0');    // null: too old or unknown
+ *
+ * References: WHATWG HTML §9.2.4; ADR-005.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header
  */
 final class InMemoryEventStore implements EventStore
 {
     /** @var list<SseEvent> */
-    private array $buffer = [];
+    private array $events = [];
 
     public function __construct(
         private readonly int $capacity = 1000,
     ) {
+        if ($capacity < 1) {
+            throw InvalidConfigurationException::capacityBelowOne();
+        }
     }
 
+    #[\Override]
     public function append(SseEvent $event): void
     {
-        // Events without an ID cannot be replayed (WHATWG §9.2.4)
-        if ($event->id === null) {
+        if ($event->id === null || $event->id === '') {
             return;
         }
 
-        $this->buffer[] = $event;
+        $this->events[] = $event;
 
-        if (count($this->buffer) > $this->capacity) {
-            $this->buffer = array_slice($this->buffer, -$this->capacity);
+        if (count($this->events) > $this->capacity) {
+            $this->events = array_slice($this->events, -$this->capacity);
         }
     }
 
-    public function since(string $lastEventId): array
+    #[\Override]
+    public function since(string $lastEventId): ?array
     {
-        $found = false;
-        $result = [];
-
-        foreach ($this->buffer as $event) {
-            if ($found) {
-                $result[] = $event;
-                continue;
-            }
-
-            if ($event->id === $lastEventId) {
-                $found = true;
+        for ($index = count($this->events) - 1; $index >= 0; --$index) {
+            if ($this->events[$index]->id === $lastEventId) {
+                return array_slice($this->events, $index + 1);
             }
         }
 
-        // If ID not found, client is too far behind — return empty
-        // so caller can decide whether to send full state or error
-        return $result;
+        return null;
     }
 
+    #[\Override]
     public function clear(): void
     {
-        $this->buffer = [];
+        $this->events = [];
     }
 
+    #[\Override]
     public function count(): int
     {
-        return count($this->buffer);
+        return count($this->events);
     }
 }

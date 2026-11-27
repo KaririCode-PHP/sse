@@ -6,61 +6,97 @@ namespace KaririCode\Sse\Integration;
 
 use KaririCode\Router\Contract\RequestNormalizer;
 use KaririCode\Router\Core\NormalizedRequest;
+use KaririCode\Sse\Exception\UnsupportedRequestException;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Bridges SSE HTTP requests into Router V4.1 string-based matching.
+ * Lets kariricode/router route event-stream subscriptions apart from plain
+ * GET handlers. It claims a PSR-7 server request whose Accept header lists
+ * text/event-stream with a non-zero quality (RFC 9110 §12.5.1) and maps it
+ * to the pseudo-method "SSE" and the request path, so routes registered for
+ * "SSE" receive the subscriptions. `*\/*` and `text/*` do not count: a
+ * browser's EventSource names the media type, and wildcards would take
+ * ordinary page requests from the HTTP normalizer. A client built on fetch()
+ * may subscribe with POST; it maps to "SSE" too.
  *
- * ARFA 1.3 P4 (Protocol Agnosticism): implements the
- * {@see RequestNormalizer} contract from kariricode/router. This class
- * lives in kariricode/sse (not in Router) so the Router package has
- * zero knowledge of SSE semantics.
+ * ARFA 1.3: P4 (protocol agnosticism: the router knows no SSE semantics).
+ * Spec V4.3.3: final, stateless; the `object` parameters are the router's
+ * accepted deviation (kariricode/router ADR-002).
  *
- * Spec V4.0: final class, zero state, pure transformation.
+ * Preconditions: normalize() is called for a request canNormalize()
+ * accepted; anything else throws UnsupportedRequestException (1630).
  *
- * SSE connections arrive as standard HTTP GET requests with
- * Accept: text/event-stream. This normalizer detects them via the
- * Accept header and maps to pseudo-method "SSE" so route registration
- * can distinguish SSE endpoints from regular GET handlers.
+ * Thread-safety: stateless; safe to share between fibers.
  *
- * Mapping convention (RFC 9110 §12.5.1 — Accept header):
- *   canNormalize → true only when Accept contains text/event-stream
- *   method  → always "SSE" (non-SSE requests are rejected at canNormalize)
- *   uri     → request URI path (e.g. "/events/notifications")
- *   original → the PSR-7 ServerRequest for handler-level access
+ * Side effects: none; the request is carried in NormalizedRequest, not
+ * changed.
  *
- * Dependency direction: SSE → Router (never reversed).
+ * Example:
  *
- * @see \KaririCode\Router\Contract\RequestNormalizer
- * @see \KaririCode\Router\Core\NormalizedRequest
- * @see https://html.spec.whatwg.org/multipage/server-sent-events.html
+ *     $routes->route([SseNormalizer::METHOD], '/events/{topic}', $subscribe);
+ *
+ *     $normalizer = new SseNormalizer();
+ *     if ($normalizer->canNormalize($request)) {
+ *         $normalized = $normalizer->normalize($request);
+ *         $result = $routes->match($normalized->method, $normalized->uri);
+ *     }
+ *
+ * References: kariricode/router RequestNormalizer; RFC 9110 §12.4.2
+ * (quality values) and §12.5.1 (Accept); WHATWG HTML §9.2.2; ADR-001.
+ *
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
  */
 final class SseNormalizer implements RequestNormalizer
 {
-    private const SSE_ACCEPT = 'text/event-stream';
+    /** The pseudo-method that event-stream routes are registered under. */
+    public const string METHOD = 'SSE';
 
+    private const string MEDIA_TYPE = 'text/event-stream';
+
+    #[\Override]
     public function canNormalize(object $request): bool
     {
-        if (!$request instanceof ServerRequestInterface) {
-            return false;
-        }
-
-        // Only claim SSE requests — avoids conflict with HTTP normalizers
-        // that also accept ServerRequestInterface (ARFA P4 §3.2)
-        return str_contains(
-            $request->getHeaderLine('Accept'),
-            self::SSE_ACCEPT,
-        );
+        return $request instanceof ServerRequestInterface && self::acceptsEventStream($request->getHeaderLine('Accept'));
     }
 
+    #[\Override]
     public function normalize(object $request): NormalizedRequest
     {
-        assert($request instanceof ServerRequestInterface);
+        if (!$request instanceof ServerRequestInterface || !self::acceptsEventStream($request->getHeaderLine('Accept'))) {
+            throw UnsupportedRequestException::notAnEventStreamRequest();
+        }
 
-        return new NormalizedRequest(
-            method: 'SSE',
-            uri: $request->getUri()->getPath() ?: '/',
-            original: $request,
-        );
+        $path = $request->getUri()->getPath();
+
+        return new NormalizedRequest(method: self::METHOD, uri: $path === '' ? '/' : $path, original: $request);
+    }
+
+    private static function acceptsEventStream(string $accept): bool
+    {
+        foreach (explode(',', $accept) as $range) {
+            $parameters = explode(';', $range);
+
+            if (strtolower(trim(array_shift($parameters))) === self::MEDIA_TYPE && !self::refused($parameters)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * True when the parameters carry q=0, "not acceptable" (RFC 9110 §12.4.2).
+     *
+     * @param list<string> $parameters
+     */
+    private static function refused(array $parameters): bool
+    {
+        foreach ($parameters as $parameter) {
+            if (preg_match('/\A\s*q\s*=\s*0(?:\.0{0,3})?\s*\z/i', $parameter) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

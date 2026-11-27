@@ -7,105 +7,127 @@ namespace KaririCode\Sse\Emitter;
 use KaririCode\Sse\Contract\Emitter;
 use KaririCode\Sse\Event\EventSerializer;
 use KaririCode\Sse\Event\SseEvent;
-use KaririCode\Sse\Exception\SseException;
+use KaririCode\Sse\Exception\InvalidConfigurationException;
+use KaririCode\Sse\Exception\StreamException;
 
 /**
- * Emits SSE events to the PHP SAPI output stream (WHATWG §9.2).
+ * Writes Server-Sent Events to the PHP SAPI output, or to a stream given to
+ * the constructor. With the SAPI output, start() sends the event-stream
+ * headers (Content-Type, Cache-Control, Connection, and X-Accel-Buffering
+ * for nginx), ends the output buffers and turns on implicit flushing; every
+ * event is flushed as soon as it is written. A given stream gets no
+ * headers, belongs to the caller and is not closed by close(), which suits
+ * tests and servers that own the connection (ReactPHP, Swoole, RoadRunner).
+ * SSE has no close frame: a failed write is how the server learns that the
+ * client left, so the emitter closes itself and throws StreamException.
  *
- * ARFA 1.3 P2 (Reactive Flow Composition): terminal pipeline stage.
- * Application code produces {@see SseEvent} objects → this emitter
- * serializes them via {@see EventSerializer} → writes to php://output
- * → flush to client.
+ * ARFA 1.3: P2 (terminal stage: event → frame → client). Spec V4.3.3:
+ * final service holding the state of one connection.
  *
- * Spec V4.0: final class. Configuration injected via constructor.
+ * Preconditions: with the SAPI output, nothing may have been sent before
+ * start(); a long-running stream also needs set_time_limit() and, for
+ * connection_aborted() to see the client leave, ignore_user_abort(true).
  *
- * start() sends the required HTTP headers and disables output buffering.
- * Each emit() serializes the event, writes it, and calls flush() to
- * push bytes through any remaining PHP/web-server buffers.
+ * Thread-safety: one emitter per client connection, used from the fiber
+ * that serves it.
  *
- * Handles client disconnect detection via connection_aborted() — the
- * SSE protocol has no close frame (unlike WebSocket). When the client
- * closes the EventSource, the server discovers disconnect on the next
- * write/flush attempt.
+ * Side effects: writes to the output; with the SAPI output, start() sends
+ * headers, ends every output buffer and enables implicit flushing.
  *
- * For Last-Event-ID reconnection replay, pair this emitter with an
- * {@see \KaririCode\Sse\Contract\EventStore} implementation that
- * buffers emitted events for replay on reconnect (WHATWG §9.2.4).
+ * Example:
  *
- * RFC 9110 §8.3: Content-Type: text/event-stream
+ *     $emitter = new SseEmitter(retryMilliseconds: 5000);
+ *     $emitter->start();
+ *     while ($emitter->isConnected()) {
+ *         $emitter->emit(SseEvent::named('tick', (string) time()));
+ *         sleep(1);
+ *     }
  *
- * @see https://html.spec.whatwg.org/multipage/server-sent-events.html
+ * References: WHATWG HTML §9.2; RFC 9110 §8.3 (Content-Type); ADR-001.
+ *
+ * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#server-sent-events-intro
  */
 final class SseEmitter implements Emitter
 {
     private readonly EventSerializer $serializer;
+
+    /** The emitter opened the stream (php://output), so it closes it. */
+    private readonly bool $ownsStream;
+
     private bool $started = false;
+
     private bool $closed = false;
 
     /** @var resource|null */
-    private $stream;
+    private mixed $stream;
 
     /**
-     * @param resource|null $output Custom output stream (null = php://output).
-     *                              Useful for testing without SAPI.
+     * @param int   $retryMilliseconds reconnection delay sent when the stream starts
+     * @param mixed $output            an open stream resource to write to, or null for the
+     *                                 SAPI output; anything else throws 1612
      */
     public function __construct(
         private readonly int $retryMilliseconds = 3000,
-        $output = null,
+        mixed $output = null,
     ) {
+        if ($retryMilliseconds < 0) {
+            throw InvalidConfigurationException::negativeRetryInterval();
+        }
+
+        if ($output !== null && !self::isOpenStream($output)) {
+            throw InvalidConfigurationException::outputIsNotAStream();
+        }
+
         $this->serializer = new EventSerializer();
         $this->stream = $output;
+        $this->ownsStream = $output === null;
     }
 
-    // ── Emitter Contract ─────────────────────────────────────────────────
-
+    #[\Override]
     public function start(): void
     {
         if ($this->started) {
             return;
         }
 
-        if ($this->stream === null) {
-            $this->sendHeaders();
-            $this->disableOutputBuffering();
-            $this->stream = fopen('php://output', 'w');
+        if ($this->closed) {
+            throw StreamException::closed();
         }
 
+        $this->stream ??= self::openSapiOutput();
         $this->started = true;
-
-        $this->write("retry: {$this->retryMilliseconds}\n\n");
+        $this->write('retry: ' . $this->retryMilliseconds . "\n\n");
     }
 
+    #[\Override]
     public function emit(SseEvent $event): void
     {
-        $this->ensureStarted();
+        $this->start();
         $this->write($this->serializer->serialize($event));
     }
 
+    #[\Override]
     public function ping(): void
     {
-        $this->ensureStarted();
+        $this->start();
         $this->write($this->serializer->comment('ping'));
     }
 
+    #[\Override]
     public function isConnected(): bool
     {
-        if ($this->closed || !$this->started) {
+        if ($this->closed || !$this->started || !self::isOpenStream($this->stream)) {
             return false;
         }
 
-        if (!is_resource($this->stream)) {
-            return false;
-        }
-
-        // SAPI: connection_aborted() returns 1 if client disconnected
-        if ($this->isSapi()) {
+        if ($this->ownsStream && self::isSapi()) {
             return connection_aborted() === 0;
         }
 
         return !feof($this->stream);
     }
 
+    #[\Override]
     public function close(): void
     {
         if ($this->closed) {
@@ -113,71 +135,107 @@ final class SseEmitter implements Emitter
         }
 
         $this->closed = true;
-
-        if (is_resource($this->stream)) {
-            @fclose($this->stream);
-        }
-
+        $stream = $this->stream;
         $this->stream = null;
+
+        if ($this->ownsStream && self::isOpenStream($stream)) {
+            fclose($stream);
+        }
     }
 
-    // ── Internal ─────────────────────────────────────────────────────────
+    private function write(string $data): void
+    {
+        $stream = $this->stream;
 
-    private function sendHeaders(): void
+        if ($this->closed || !self::isOpenStream($stream)) {
+            throw StreamException::closed();
+        }
+
+        // fwrite() may write part of the data; a partial frame would corrupt
+        // the stream, so the rest is written until done or refused.
+        for ($offset = 0, $length = strlen($data); $offset < $length; $offset += $written) {
+            $written = self::quietly(static fn(): int|false => fwrite($stream, substr($data, $offset)));
+
+            if ($written === false || $written === 0) {
+                $this->close();
+
+                throw StreamException::writeFailed();
+            }
+        }
+
+        if ($this->ownsStream && self::isSapi()) {
+            flush();
+
+            return;
+        }
+
+        fflush($stream);
+    }
+
+    /**
+     * @return resource
+     */
+    private static function openSapiOutput(): mixed
     {
         if (headers_sent($file, $line)) {
-            throw SseException::headersSent($file, $line);
+            throw StreamException::headersAlreadySent($file, $line);
         }
 
         header('Content-Type: text/event-stream');
         header('Cache-Control: no-cache');
         header('Connection: keep-alive');
-
-        // nginx buffers responses by default — this header disables
-        // proxy buffering so events reach the client immediately
         header('X-Accel-Buffering: no');
+        self::endOutputBuffers();
+        ob_implicit_flush(true);
+
+        $stream = self::quietly(static fn(): mixed => fopen('php://output', 'w'));
+
+        return self::isOpenStream($stream) ? $stream : throw StreamException::writeFailed();
     }
 
-    private function disableOutputBuffering(): void
+    /** Flushes and removes the output buffers; one that refuses removal ends the loop. */
+    private static function endOutputBuffers(): void
     {
         while (ob_get_level() > 0) {
-            ob_end_flush();
+            if (!self::quietly(static fn(): bool => ob_end_flush())) {
+                return;
+            }
         }
-
-        // implicit_flush=1 forces flush() after every output operation,
-        // ensuring SSE events reach the client without manual buffering
-        ini_set('implicit_flush', '1');
     }
 
-    private function write(string $data): void
+    /**
+     * @phpstan-assert-if-true resource $value
+     * @psalm-assert-if-true resource $value
+     */
+    private static function isOpenStream(mixed $value): bool
     {
-        if (!is_resource($this->stream)) {
-            throw SseException::streamClosed();
-        }
-
-        $written = @fwrite($this->stream, $data);
-
-        if ($written === false) {
-            $this->close();
-            throw SseException::outputFailed();
-        }
-
-        if ($this->isSapi()) {
-            @flush();
-        } else {
-            @fflush($this->stream);
-        }
+        return is_resource($value) && get_resource_type($value) === 'stream';
     }
 
-    private function ensureStarted(): void
-    {
-        if (!$this->started) {
-            $this->start();
-        }
-    }
-
-    private function isSapi(): bool
+    private static function isSapi(): bool
     {
         return PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg';
+    }
+
+    /**
+     * Runs $operation with PHP warnings silenced: a write to a client that
+     * left raises "Broken pipe", and the false it returns is what the
+     * emitter acts on.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $operation
+     *
+     * @return T
+     */
+    private static function quietly(\Closure $operation): mixed
+    {
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            return $operation();
+        } finally {
+            restore_error_handler();
+        }
     }
 }
