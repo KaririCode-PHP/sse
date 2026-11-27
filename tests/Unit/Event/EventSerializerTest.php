@@ -6,171 +6,48 @@ namespace KaririCode\Sse\Tests\Unit\Event;
 
 use KaririCode\Sse\Event\EventSerializer;
 use KaririCode\Sse\Event\SseEvent;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(EventSerializer::class)]
 final class EventSerializerTest extends TestCase
 {
-    private EventSerializer $serializer;
-
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{SseEvent, string}>
+     */
+    public static function frames(): iterable
     {
-        $this->serializer = new EventSerializer();
+        yield 'message' => [SseEvent::message('Hello'), "data: Hello\n\n"];
+        yield 'named' => [SseEvent::named('notification', '{"type":"info"}'), "event: notification\ndata: {\"type\":\"info\"}\n\n"];
+        yield 'every field, in order' => [new SseEvent('payload', 'update', '42', 1000), "id: 42\nevent: update\nretry: 1000\ndata: payload\n\n"];
+        yield 'empty id resets the client' => [SseEvent::message('x')->withId(''), "id: \ndata: x\n\n"];
+        yield 'zero retry' => [SseEvent::message('x')->withRetry(0), "retry: 0\ndata: x\n\n"];
+        yield 'empty data' => [SseEvent::message(''), "data: \n\n"];
+        yield 'lf' => [SseEvent::message("a\nb"), "data: a\ndata: b\n\n"];
+        yield 'crlf' => [SseEvent::message("a\r\nb"), "data: a\ndata: b\n\n"];
+        yield 'lone cr' => [SseEvent::message("a\rb"), "data: a\ndata: b\n\n"];
+        yield 'mixed and trailing' => [SseEvent::message("a\r\n\rb\n"), "data: a\ndata: \ndata: b\ndata: \n\n"];
+        yield 'leading space kept' => [SseEvent::message(' x'), "data:  x\n\n"];
+        yield 'forged field stays data' => [SseEvent::message("ok\revent: admin\nid: 7"), "data: ok\ndata: event: admin\ndata: id: 7\n\n"];
     }
 
-    // ── Data-only Events ─────────────────────────────────────────────────
-
-    public function testSimpleDataEvent(): void
+    #[Test]
+    #[DataProvider('frames')]
+    public function serializesTheWireFormat(SseEvent $event, string $frame): void
     {
-        $event = SseEvent::message('Hello');
-        $wire = $this->serializer->serialize($event);
-
-        self::assertSame("data: Hello\n\n", $wire);
+        self::assertSame($frame, (new EventSerializer())->serialize($event));
     }
 
-    public function testEmptyDataEvent(): void
+    #[Test]
+    public function commentsGetOneColonPerLine(): void
     {
-        $event = SseEvent::message('');
-        $wire = $this->serializer->serialize($event);
+        $serializer = new EventSerializer();
 
-        self::assertSame("data: \n\n", $wire);
-    }
-
-    public function testMultiLineDataSplitsIntoMultipleFields(): void
-    {
-        $event = SseEvent::message("line1\nline2\nline3");
-        $wire = $this->serializer->serialize($event);
-
-        $expected = "data: line1\n"
-            . "data: line2\n"
-            . "data: line3\n"
-            . "\n";
-
-        self::assertSame($expected, $wire);
-    }
-
-    // ── Named Events ─────────────────────────────────────────────────────
-
-    public function testNamedEvent(): void
-    {
-        $event = SseEvent::named('notification', '{"type":"info"}');
-        $wire = $this->serializer->serialize($event);
-
-        $expected = "event: notification\n"
-            . "data: {\"type\":\"info\"}\n"
-            . "\n";
-
-        self::assertSame($expected, $wire);
-    }
-
-    // ── Event with ID ────────────────────────────────────────────────────
-
-    public function testEventWithId(): void
-    {
-        $event = SseEvent::message('payload')->withId('42');
-        $wire = $this->serializer->serialize($event);
-
-        $expected = "id: 42\n"
-            . "data: payload\n"
-            . "\n";
-
-        self::assertSame($expected, $wire);
-    }
-
-    // ── Event with Retry ─────────────────────────────────────────────────
-
-    public function testEventWithRetry(): void
-    {
-        $event = SseEvent::message('data')->withRetry(5000);
-        $wire = $this->serializer->serialize($event);
-
-        $expected = "retry: 5000\n"
-            . "data: data\n"
-            . "\n";
-
-        self::assertSame($expected, $wire);
-    }
-
-    // ── Full Event (all fields) ──────────────────────────────────────────
-
-    public function testFullEvent(): void
-    {
-        $event = new SseEvent(
-            data: 'payload',
-            event: 'update',
-            id: '99',
-            retry: 3000,
-        );
-
-        $wire = $this->serializer->serialize($event);
-
-        // Field order: id → event → retry → data
-        $expected = "id: 99\n"
-            . "event: update\n"
-            . "retry: 3000\n"
-            . "data: payload\n"
-            . "\n";
-
-        self::assertSame($expected, $wire);
-    }
-
-    public function testFullEventMultiLineData(): void
-    {
-        $event = new SseEvent(
-            data: "first\nsecond",
-            event: 'batch',
-            id: '7',
-        );
-
-        $wire = $this->serializer->serialize($event);
-
-        $expected = "id: 7\n"
-            . "event: batch\n"
-            . "data: first\n"
-            . "data: second\n"
-            . "\n";
-
-        self::assertSame($expected, $wire);
-    }
-
-    // ── Comments ─────────────────────────────────────────────────────────
-
-    public function testComment(): void
-    {
-        $wire = $this->serializer->comment('ping');
-        self::assertSame(": ping\n\n", $wire);
-    }
-
-    public function testEmptyComment(): void
-    {
-        $wire = $this->serializer->comment();
-        self::assertSame(": \n\n", $wire);
-    }
-
-    // ── Event Termination ────────────────────────────────────────────────
-
-    public function testAllEventsEndWithDoubleNewline(): void
-    {
-        $events = [
-            SseEvent::message('simple'),
-            SseEvent::named('type', 'data'),
-            SseEvent::message("multi\nline"),
-            new SseEvent('full', 'evt', '1', 1000),
-        ];
-
-        foreach ($events as $event) {
-            $wire = $this->serializer->serialize($event);
-            self::assertStringEndsWith("\n\n", $wire, "Event must end with \\n\\n");
-        }
-    }
-
-    // ── JSON Data ────────────────────────────────────────────────────────
-
-    public function testJsonPayloadPreservedVerbatim(): void
-    {
-        $json = '{"users":[{"name":"Alice"},{"name":"Bob"}]}';
-        $event = SseEvent::named('data', $json);
-        $wire = $this->serializer->serialize($event);
-
-        self::assertStringContainsString("data: {$json}", $wire);
+        self::assertSame(": \n\n", $serializer->comment());
+        self::assertSame(": ping\n\n", $serializer->comment('ping'));
+        self::assertSame(": a\n: b\n: c\n\n", $serializer->comment("a\r\nb\rc"));
+        self::assertSame(": keep\n: data: injected\n\n", $serializer->comment("keep\ndata: injected"));
     }
 }

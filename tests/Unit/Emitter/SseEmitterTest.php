@@ -6,20 +6,25 @@ namespace KaririCode\Sse\Tests\Unit\Emitter;
 
 use KaririCode\Sse\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
-use KaririCode\Sse\Exception\SseException;
+use KaririCode\Sse\Exception\InvalidConfigurationException;
+use KaririCode\Sse\Exception\SseCode;
+use KaririCode\Sse\Exception\StreamException;
+use KaririCode\Sse\Tests\Support\ScriptedStream;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(SseEmitter::class)]
 final class SseEmitterTest extends TestCase
 {
-    private string $tmpFile;
-
     /** @var resource */
-    private $stream;
+    private mixed $stream;
 
     protected function setUp(): void
     {
-        $this->tmpFile = tempnam(sys_get_temp_dir(), 'sse_');
-        $this->stream = fopen($this->tmpFile, 'w+');
+        $stream = fopen('php://memory', 'w+');
+        self::assertIsResource($stream);
+        $this->stream = $stream;
     }
 
     protected function tearDown(): void
@@ -27,184 +32,211 @@ final class SseEmitterTest extends TestCase
         if (is_resource($this->stream)) {
             fclose($this->stream);
         }
-        @unlink($this->tmpFile);
     }
 
-    private function createEmitter(int $retry = 3000): SseEmitter
+    #[Test]
+    public function startWritesTheReconnectionDelayOnce(): void
     {
-        return new SseEmitter(retryMilliseconds: $retry, output: $this->stream);
-    }
-
-    private function readOutput(): string
-    {
-        rewind($this->stream);
-        return stream_get_contents($this->stream);
-    }
-
-    // ── Start ────────────────────────────────────────────────────────────
-
-    public function testStartWritesRetryDirective(): void
-    {
-        $emitter = $this->createEmitter(5000);
-        $emitter->start();
-
-        self::assertSame("retry: 5000\n\n", $this->readOutput());
-    }
-
-    public function testStartIdempotent(): void
-    {
-        $emitter = $this->createEmitter();
+        $emitter = new SseEmitter(retryMilliseconds: 5000, output: $this->stream);
         $emitter->start();
         $emitter->start();
 
-        // Only one retry directive
-        self::assertSame(1, substr_count($this->readOutput(), 'retry:'));
+        self::assertSame("retry: 5000\n\n", $this->written());
     }
 
-    // ── Emit ─────────────────────────────────────────────────────────────
-
-    public function testEmitSimpleEvent(): void
+    #[Test]
+    public function aZeroDelayIsAllowed(): void
     {
-        $emitter = $this->createEmitter();
-        $emitter->start();
-        $emitter->emit(SseEvent::message('Hello'));
+        (new SseEmitter(retryMilliseconds: 0, output: $this->stream))->start();
 
-        $output = $this->readOutput();
-        self::assertStringContainsString("data: Hello\n\n", $output);
+        self::assertSame("retry: 0\n\n", $this->written());
     }
 
-    public function testEmitNamedEvent(): void
+    #[Test]
+    public function emitWritesWholeFramesAndStartsTheStreamWhenNeeded(): void
     {
-        $emitter = $this->createEmitter();
-        $emitter->start();
-        $emitter->emit(SseEvent::named('notification', '{"type":"info"}'));
-
-        $output = $this->readOutput();
-        self::assertStringContainsString("event: notification\n", $output);
-        self::assertStringContainsString('data: {"type":"info"}', $output);
-    }
-
-    public function testEmitEventWithAllFields(): void
-    {
-        $emitter = $this->createEmitter();
-        $emitter->start();
-
-        $event = new SseEvent(
-            data: 'payload',
-            event: 'update',
-            id: '42',
-            retry: 1000,
-        );
-        $emitter->emit($event);
-
-        $output = $this->readOutput();
-        self::assertStringContainsString("id: 42\n", $output);
-        self::assertStringContainsString("event: update\n", $output);
-        self::assertStringContainsString("retry: 1000\n", $output);
-        self::assertStringContainsString("data: payload\n", $output);
-    }
-
-    public function testEmitMultipleEvents(): void
-    {
-        $emitter = $this->createEmitter();
-        $emitter->start();
+        $emitter = new SseEmitter(output: $this->stream);
         $emitter->emit(SseEvent::message('first'));
-        $emitter->emit(SseEvent::message('second'));
-
-        $output = $this->readOutput();
-        self::assertStringContainsString("data: first\n\n", $output);
-        self::assertStringContainsString("data: second\n\n", $output);
-    }
-
-    public function testEmitAutoStartsIfNotStarted(): void
-    {
-        $emitter = $this->createEmitter();
-        // No explicit start()
-        $emitter->emit(SseEvent::message('auto'));
-
-        $output = $this->readOutput();
-        self::assertStringContainsString('retry:', $output);
-        self::assertStringContainsString("data: auto\n\n", $output);
-    }
-
-    public function testEmitMultiLineData(): void
-    {
-        $emitter = $this->createEmitter();
-        $emitter->start();
-        $emitter->emit(SseEvent::message("line1\nline2\nline3"));
-
-        $output = $this->readOutput();
-        self::assertStringContainsString("data: line1\ndata: line2\ndata: line3\n\n", $output);
-    }
-
-    // ── Ping ─────────────────────────────────────────────────────────────
-
-    public function testPingSendsComment(): void
-    {
-        $emitter = $this->createEmitter();
-        $emitter->start();
+        $emitter->emit(new SseEvent("two\nlines", 'update', '42', 1000));
         $emitter->ping();
 
-        $output = $this->readOutput();
-        self::assertStringContainsString(": ping\n\n", $output);
+        self::assertSame(
+            "retry: 3000\n\n"
+            . "data: first\n\n"
+            . "id: 42\nevent: update\nretry: 1000\ndata: two\ndata: lines\n\n"
+            . ": ping\n\n",
+            $this->written(),
+        );
     }
 
-    // ── Connection State ─────────────────────────────────────────────────
-
-    public function testIsConnectedAfterStart(): void
+    #[Test]
+    public function aCarriageReturnInTheDataCannotForgeAField(): void
     {
-        $emitter = $this->createEmitter();
-        $emitter->start();
+        $emitter = new SseEmitter(output: $this->stream);
+        $emitter->emit(SseEvent::message("hi\revent: admin\r\nid: 9"));
 
+        self::assertSame("retry: 3000\n\ndata: hi\ndata: event: admin\ndata: id: 9\n\n", $this->written());
+    }
+
+    #[Test]
+    public function connectionStateFollowsTheLifecycle(): void
+    {
+        $emitter = new SseEmitter(output: $this->stream);
+        self::assertFalse($emitter->isConnected(), 'not started');
+
+        $emitter->start();
         self::assertTrue($emitter->isConnected());
-    }
 
-    public function testIsConnectedFalseBeforeStart(): void
-    {
-        $emitter = $this->createEmitter();
-
+        $emitter->close();
+        $emitter->close();
         self::assertFalse($emitter->isConnected());
+        self::assertIsResource($this->stream, 'a given stream belongs to the caller');
     }
 
-    public function testIsConnectedFalseAfterClose(): void
+    #[Test]
+    public function nothingIsWrittenAfterClose(): void
     {
-        $emitter = $this->createEmitter();
+        $emitter = new SseEmitter(output: $this->stream);
         $emitter->start();
         $emitter->close();
 
-        self::assertFalse($emitter->isConnected());
+        foreach ([static fn() => $emitter->emit(SseEvent::message('late')), $emitter->ping(...)] as $write) {
+            try {
+                $write();
+                self::fail('a closed emitter writes nothing');
+            } catch (StreamException $e) {
+                self::assertSame(SseCode::StreamClosed, $e->errorCode);
+            }
+        }
+
+        self::assertSame("retry: 3000\n\n", $this->written());
     }
 
-    // ── Close ────────────────────────────────────────────────────────────
-
-    public function testCloseIdempotent(): void
+    #[Test]
+    public function aClosedEmitterCannotStartAgain(): void
     {
-        $emitter = $this->createEmitter();
-        $emitter->start();
-        $emitter->close();
-        $emitter->close(); // Should not throw
-
-        self::assertFalse($emitter->isConnected());
-    }
-
-    public function testEmitAfterCloseThrows(): void
-    {
-        $emitter = $this->createEmitter();
-        $emitter->start();
+        $emitter = new SseEmitter(output: $this->stream);
         $emitter->close();
 
-        $this->expectException(SseException::class);
-        $emitter->emit(SseEvent::message('oops'));
+        $this->expectExceptionObject(StreamException::closed());
+        $emitter->start();
     }
 
-    // ── Custom Retry ─────────────────────────────────────────────────────
-
-    public function testCustomRetryInterval(): void
+    #[Test]
+    public function aRefusedWriteClosesTheEmitterWithoutAWarning(): void
     {
-        $emitter = $this->createEmitter(10000);
-        $emitter->start();
+        $file = tempnam(sys_get_temp_dir(), 'sse-');
+        self::assertIsString($file);
+        $readOnly = fopen($file, 'r');
+        self::assertIsResource($readOnly);
+        $emitter = new SseEmitter(output: $readOnly);
+        error_clear_last();
 
-        $output = $this->readOutput();
-        self::assertStringContainsString("retry: 10000\n\n", $output);
+        try {
+            $emitter->start();
+            self::fail('the write must fail');
+        } catch (StreamException $e) {
+            self::assertSame(SseCode::WriteFailed, $e->errorCode);
+            self::assertSame(1621, $e->getCode());
+        }
+
+        try {
+            self::assertNull(error_get_last(), 'the broken-pipe warning is silenced');
+            self::assertFalse($emitter->isConnected(), 'closed before throwing');
+            $this->expectExceptionObject(StreamException::closed());
+            $emitter->emit(SseEvent::message('after failure'));
+        } finally {
+            fclose($readOnly);
+            unlink($file);
+        }
+    }
+
+    #[Test]
+    public function aWriteThatStopsPartWayIsCompletedAndEachFrameIsFlushed(): void
+    {
+        $stream = ScriptedStream::open(stallAfter: 5);
+        $emitter = new SseEmitter(output: $stream);
+        $emitter->emit(SseEvent::message('hello'));
+
+        self::assertSame("retry: 3000\n\ndata: hello\n\n", ScriptedStream::$written);
+        self::assertSame(2, ScriptedStream::$flushes);
+        fclose($stream);
+    }
+
+    #[Test]
+    public function aStreamThatAcceptsNothingFailsTheWrite(): void
+    {
+        $stream = ScriptedStream::open(acceptsNothing: true);
+        $emitter = new SseEmitter(output: $stream);
+
+        try {
+            $this->expectExceptionObject(StreamException::writeFailed());
+            $emitter->start();
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    #[Test]
+    public function pingStartsTheStreamWhenNeeded(): void
+    {
+        (new SseEmitter(output: $this->stream))->ping();
+
+        self::assertSame("retry: 3000\n\n: ping\n\n", $this->written());
+    }
+
+    #[Test]
+    public function aStreamClosedByItsOwnerEndsTheConnection(): void
+    {
+        $emitter = new SseEmitter(output: $this->stream);
+        $emitter->start();
+        fclose($this->stream);
+
+        self::assertFalse($emitter->isConnected());
+        $this->expectExceptionObject(StreamException::closed());
+        $emitter->ping();
+    }
+
+    #[Test]
+    public function aStreamAtItsEndIsNotConnected(): void
+    {
+        $emitter = new SseEmitter(output: $this->stream);
+        $emitter->start();
+        rewind($this->stream);
+        stream_get_contents($this->stream);
+
+        self::assertFalse($emitter->isConnected(), 'feof() on the given stream');
+    }
+
+    #[Test]
+    public function theConstructorRefusesANegativeDelay(): void
+    {
+        $this->expectExceptionObject(InvalidConfigurationException::negativeRetryInterval());
+
+        new SseEmitter(retryMilliseconds: -1, output: $this->stream);
+    }
+
+    #[Test]
+    public function theConstructorRefusesAnythingButAnOpenStream(): void
+    {
+        $closed = fopen('php://memory', 'w+');
+        self::assertIsResource($closed);
+        fclose($closed);
+
+        foreach (['php://memory', stream_context_create(), $closed, 42] as $output) {
+            try {
+                new SseEmitter(output: $output);
+                self::fail('not an open stream');
+            } catch (InvalidConfigurationException $e) {
+                self::assertSame(SseCode::InvalidOutput, $e->errorCode);
+            }
+        }
+    }
+
+    private function written(): string
+    {
+        rewind($this->stream);
+
+        return (string) stream_get_contents($this->stream);
     }
 }

@@ -5,122 +5,95 @@ declare(strict_types=1);
 namespace KaririCode\Sse\Tests\Unit\Event;
 
 use KaririCode\Sse\Event\SseEvent;
+use KaririCode\Sse\Exception\InvalidEventException;
+use KaririCode\Sse\Exception\SseCode;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(SseEvent::class)]
 final class SseEventTest extends TestCase
 {
-    // ── Constructor ──────────────────────────────────────────────────────
-
-    public function testConstructorWithAllFields(): void
+    #[Test]
+    public function factoriesSetOnlyWhatTheyName(): void
     {
-        $event = new SseEvent(
-            data: 'payload',
-            event: 'update',
-            id: '42',
-            retry: 5000,
-        );
+        $message = SseEvent::message('hello');
+        $named = SseEvent::named('update', 'payload');
 
-        self::assertSame('payload', $event->data);
-        self::assertSame('update', $event->event);
-        self::assertSame('42', $event->id);
-        self::assertSame(5000, $event->retry);
+        self::assertSame(['hello', null, null, null], [$message->data, $message->event, $message->id, $message->retry]);
+        self::assertSame(['payload', 'update', null, null], [$named->data, $named->event, $named->id, $named->retry]);
     }
 
-    public function testConstructorDefaults(): void
+    #[Test]
+    public function withersReturnNewEventsAndKeepTheOtherFields(): void
     {
-        $event = new SseEvent('data only');
-
-        self::assertSame('data only', $event->data);
-        self::assertNull($event->event);
-        self::assertNull($event->id);
-        self::assertNull($event->retry);
-    }
-
-    // ── Static Factories ─────────────────────────────────────────────────
-
-    public function testMessageFactory(): void
-    {
-        $event = SseEvent::message('Hello');
-
-        self::assertSame('Hello', $event->data);
-        self::assertNull($event->event);
-    }
-
-    public function testNamedFactory(): void
-    {
-        $event = SseEvent::named('notification', '{"type":"info"}');
-
-        self::assertSame('notification', $event->event);
-        self::assertSame('{"type":"info"}', $event->data);
-    }
-
-    // ── With Methods (Immutable Copy) ────────────────────────────────────
-
-    public function testWithIdReturnsNewInstance(): void
-    {
-        $original = SseEvent::message('data');
-        $withId = $original->withId('100');
+        $original = SseEvent::named('update', 'payload');
+        $withId = $original->withId('42');
+        $both = $withId->withRetry(5000);
 
         self::assertNull($original->id);
-        self::assertSame('100', $withId->id);
-        self::assertSame('data', $withId->data);
         self::assertNotSame($original, $withId);
+        self::assertSame(['payload', 'update', '42', null], [$withId->data, $withId->event, $withId->id, $withId->retry]);
+        self::assertSame(['payload', 'update', '42', 5000], [$both->data, $both->event, $both->id, $both->retry]);
+        self::assertSame(['payload', 'update', null, 0], [$original->withRetry(0)->data, $original->withRetry(0)->event, $original->withRetry(0)->id, $original->withRetry(0)->retry]);
     }
 
-    public function testWithRetryReturnsNewInstance(): void
+    #[Test]
+    public function dataMayHoldAnyTextAndTheIdMayBeEmpty(): void
     {
-        $original = SseEvent::message('data');
-        $withRetry = $original->withRetry(5000);
+        $event = new SseEvent("line1\r\nline2\rline3\n\0", 'with space', '', 0);
 
-        self::assertNull($original->retry);
-        self::assertSame(5000, $withRetry->retry);
-        self::assertSame('data', $withRetry->data);
-        self::assertNotSame($original, $withRetry);
+        self::assertSame("line1\r\nline2\rline3\n\0", $event->data);
+        self::assertSame('', $event->id, 'an empty id resets the client last event id');
     }
 
-    public function testChainedWithMethods(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function idsThatBreakTheStream(): iterable
     {
-        $event = SseEvent::named('tick', 'heartbeat')
-            ->withId('99')
-            ->withRetry(3000);
-
-        self::assertSame('tick', $event->event);
-        self::assertSame('heartbeat', $event->data);
-        self::assertSame('99', $event->id);
-        self::assertSame(3000, $event->retry);
+        yield 'line feed' => ["42\nevent: admin"];
+        yield 'carriage return' => ["42\revent: admin"];
+        yield 'crlf' => ["42\r\n"];
+        yield 'nul' => ["4\x002"];
     }
 
-    // ── Readonly Verification ────────────────────────────────────────────
-
-    public function testReadonlyProperties(): void
+    #[Test]
+    #[DataProvider('idsThatBreakTheStream')]
+    public function anIdThatWouldSplitTheFieldIsRefused(string $id): void
     {
-        $event = SseEvent::message('immutable');
-
-        $ref = new \ReflectionProperty($event, 'data');
-        self::assertTrue($ref->isReadOnly());
-
-        $ref = new \ReflectionProperty($event, 'event');
-        self::assertTrue($ref->isReadOnly());
+        $this->assertRefused(SseCode::InvalidEventId, static fn(): SseEvent => new SseEvent('x', id: $id), $id);
+        $this->assertRefused(SseCode::InvalidEventId, static fn(): SseEvent => SseEvent::message('x')->withId($id), $id);
     }
 
-    // ── Edge Cases ───────────────────────────────────────────────────────
-
-    public function testEmptyData(): void
+    #[Test]
+    public function anEventTypeWithALineBreakIsRefused(): void
     {
-        $event = SseEvent::message('');
-        self::assertSame('', $event->data);
+        foreach (["a\nb", "a\rb", "a\r\n"] as $type) {
+            $this->assertRefused(SseCode::InvalidEventType, static fn(): SseEvent => SseEvent::named($type, 'x'), $type);
+        }
+
+        self::assertSame("nul\0ok", SseEvent::named("nul\0ok", 'x')->event, 'only line breaks split the event field');
     }
 
-    public function testMultiLineData(): void
+    #[Test]
+    public function aNegativeRetryIsRefused(): void
     {
-        $event = SseEvent::message("line1\nline2\nline3");
-        self::assertSame("line1\nline2\nline3", $event->data);
+        $this->assertRefused(SseCode::InvalidRetry, static fn(): SseEvent => new SseEvent('x', retry: -1), '-1');
+        $this->assertRefused(SseCode::InvalidRetry, static fn(): SseEvent => SseEvent::message('x')->withRetry(-5000), '-5000');
     }
 
-    public function testJsonData(): void
+    /** @param \Closure(): SseEvent $build */
+    private function assertRefused(SseCode $code, \Closure $build, string $value): void
     {
-        $json = '{"user":"alice","action":"login"}';
-        $event = SseEvent::named('auth', $json);
-        self::assertSame($json, $event->data);
+        try {
+            $build();
+            self::fail('expected ' . $code->name);
+        } catch (InvalidEventException $e) {
+            self::assertSame($code, $e->errorCode);
+            self::assertStringStartsWith('[SSE_' . $code->value . '] ', $e->getMessage());
+            self::assertStringNotContainsString($value, $e->getMessage(), 'E-047: the value is never echoed');
+        }
     }
 }

@@ -4,137 +4,107 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Tests\Unit\Integration;
 
+use KaririCode\Sse\Exception\SseCode;
+use KaririCode\Sse\Exception\UnsupportedRequestException;
 use KaririCode\Sse\Integration\SseNormalizer;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 
+#[CoversClass(SseNormalizer::class)]
 final class SseNormalizerTest extends TestCase
 {
-    private SseNormalizer $normalizer;
-
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function eventStreamAccepts(): iterable
     {
-        $this->normalizer = new SseNormalizer();
+        yield 'EventSource' => ['text/event-stream'];
+        yield 'case-insensitive' => ['Text/Event-Stream'];
+        yield 'with parameters' => ['text/event-stream; charset=utf-8'];
+        yield 'among others' => ['text/html, text/event-stream;q=0.5'];
+        yield 'spaces' => ['  text/event-stream  ;  q=0.9 '];
+        yield 'one refused range, one accepted' => ['text/event-stream;q=0, text/event-stream'];
     }
 
-    // ── canNormalize ─────────────────────────────────────────────────────
-
-    public function testCanNormalizeSseRequest(): void
+    #[Test]
+    #[DataProvider('eventStreamAccepts')]
+    public function claimsRequestsThatAcceptTheEventStream(string $accept): void
     {
-        $request = $this->createStubRequest('GET', '/events', 'text/event-stream');
-
-        self::assertTrue($this->normalizer->canNormalize($request));
+        self::assertTrue((new SseNormalizer())->canNormalize($this->request('/events', $accept)));
     }
 
-    public function testCannotNormalizeNonSseRequest(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function otherAccepts(): iterable
     {
-        $request = $this->createStubRequest('GET', '/api/users', 'application/json');
-
-        self::assertFalse($this->normalizer->canNormalize($request));
+        yield 'none' => [''];
+        yield 'json' => ['application/json'];
+        yield 'any' => ['*/*'];
+        yield 'any text' => ['text/*'];
+        yield 'longer type' => ['text/event-streamx'];
+        yield 'q=0' => ['text/event-stream;q=0'];
+        yield 'q=0.0' => ['text/event-stream; q=0.0'];
+        yield 'q=0.000' => ['text/event-stream;Q=0.000'];
     }
 
-    public function testCannotNormalizeEmptyAcceptHeader(): void
+    #[Test]
+    #[DataProvider('otherAccepts')]
+    public function leavesOtherRequestsToOtherNormalizers(string $accept): void
     {
-        $request = $this->createStubRequest('GET', '/events', '');
+        $normalizer = new SseNormalizer();
+        $request = $this->request('/events', $accept);
 
-        self::assertFalse($this->normalizer->canNormalize($request));
+        self::assertFalse($normalizer->canNormalize($request));
+        $this->expectExceptionObject(UnsupportedRequestException::notAnEventStreamRequest());
+        $normalizer->normalize($request);
     }
 
-    public function testCannotNormalizeOtherObjects(): void
+    #[Test]
+    public function aNonPsr7ObjectIsNeverClaimed(): void
     {
-        self::assertFalse($this->normalizer->canNormalize(new \stdClass()));
+        $normalizer = new SseNormalizer();
+
+        self::assertFalse($normalizer->canNormalize(new \stdClass()));
+
+        try {
+            $normalizer->normalize(new \stdClass());
+            self::fail('not a PSR-7 request');
+        } catch (UnsupportedRequestException $e) {
+            self::assertSame(SseCode::UnsupportedRequest, $e->errorCode);
+            self::assertSame(1630, $e->getCode());
+        }
     }
 
-    public function testCanNormalizeSseWithMixedAcceptTypes(): void
+    #[Test]
+    public function mapsToThePseudoMethodAndThePath(): void
     {
-        $request = $this->createStubRequest(
-            'GET',
-            '/feed',
-            'text/event-stream, text/html',
-        );
+        $request = $this->request('/events/sensors', 'text/event-stream');
+        $normalized = (new SseNormalizer())->normalize($request);
 
-        self::assertTrue($this->normalizer->canNormalize($request));
-    }
-
-    // ── normalize ────────────────────────────────────────────────────────
-
-    public function testSseRequestNormalizesToSseMethod(): void
-    {
-        $request = $this->createStubRequest('GET', '/events/live', 'text/event-stream');
-
-        $normalized = $this->normalizer->normalize($request);
-
-        self::assertSame('SSE', $normalized->method);
-        self::assertSame('/events/live', $normalized->uri);
-    }
-
-    public function testPostWithSseAcceptStillNormalizesToSse(): void
-    {
-        $request = $this->createStubRequest('POST', '/subscribe', 'text/event-stream');
-
-        $normalized = $this->normalizer->normalize($request);
-        self::assertSame('SSE', $normalized->method);
-    }
-
-    // ── URI Normalization ────────────────────────────────────────────────
-
-    public function testEmptyPathDefaultsToSlash(): void
-    {
-        $request = $this->createStubRequest('GET', '', 'text/event-stream');
-
-        $normalized = $this->normalizer->normalize($request);
-        self::assertSame('/', $normalized->uri);
-    }
-
-    public function testPathWithParametersPreserved(): void
-    {
-        $request = $this->createStubRequest(
-            'GET',
-            '/events/stocks/AAPL',
-            'text/event-stream',
-        );
-
-        $normalized = $this->normalizer->normalize($request);
-        self::assertSame('/events/stocks/AAPL', $normalized->uri);
-    }
-
-    // ── Original Preserved ───────────────────────────────────────────────
-
-    public function testOriginalRequestPreserved(): void
-    {
-        $request = $this->createStubRequest('GET', '/events', 'text/event-stream');
-
-        $normalized = $this->normalizer->normalize($request);
+        self::assertSame('SSE', SseNormalizer::METHOD);
+        self::assertSame(['SSE', '/events/sensors'], [$normalized->method, $normalized->uri]);
         self::assertSame($request, $normalized->original);
     }
 
-    // ── No Accept Header ─────────────────────────────────────────────────
-
-    public function testMissingAcceptHeaderDefaultsToHttpMethod(): void
+    #[Test]
+    public function anEmptyPathIsTheRoot(): void
     {
-        $request = $this->createStubRequest('GET', '/events', '');
-
-        $normalized = $this->normalizer->normalize($request);
-        self::assertSame('GET', $normalized->method);
+        self::assertSame('/', (new SseNormalizer())->normalize($this->request('', 'text/event-stream'))->uri);
     }
 
-    // ── Helper ───────────────────────────────────────────────────────────
-
-    private function createStubRequest(
-        string $method,
-        string $path,
-        string $accept,
-    ): ServerRequestInterface {
-        $uri = $this->createMock(UriInterface::class);
+    private function request(string $path, string $accept): ServerRequestInterface
+    {
+        $uri = self::createStub(UriInterface::class);
         $uri->method('getPath')->willReturn($path);
 
-        $request = $this->createMock(ServerRequestInterface::class);
-        $request->method('getMethod')->willReturn($method);
+        $request = self::createStub(ServerRequestInterface::class);
+        $request->method('getHeaderLine')->willReturnCallback(static fn(string $name): string => strtolower($name) === 'accept' ? $accept : '');
         $request->method('getUri')->willReturn($uri);
-        $request->method('getHeaderLine')
-            ->with('Accept')
-            ->willReturn($accept);
 
         return $request;
     }

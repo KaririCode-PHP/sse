@@ -5,175 +5,129 @@ declare(strict_types=1);
 namespace KaririCode\Sse\Tests\Unit\Store;
 
 use KaririCode\Sse\Event\SseEvent;
+use KaririCode\Sse\Exception\InvalidConfigurationException;
+use KaririCode\Sse\Exception\SseCode;
 use KaririCode\Sse\Store\InMemoryEventStore;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(InMemoryEventStore::class)]
 final class InMemoryEventStoreTest extends TestCase
 {
-    // ── Append + Count ───────────────────────────────────────────────────
-
-    public function testAppendAndCount(): void
+    #[Test]
+    public function onlyEventsThatCanBeReplayedAreStored(): void
     {
         $store = new InMemoryEventStore();
-
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')->withId('2'));
-
-        self::assertSame(2, $store->count());
-    }
-
-    public function testAppendIgnoresEventsWithoutId(): void
-    {
-        $store = new InMemoryEventStore();
-
         $store->append(SseEvent::message('no id'));
-        $store->append(SseEvent::message('also no id'));
+        $store->append(SseEvent::message('empty id')->withId(''));
+        $store->append(SseEvent::message('kept')->withId('1'));
 
-        self::assertSame(0, $store->count());
-    }
-
-    public function testAppendMixedWithAndWithoutId(): void
-    {
-        $store = new InMemoryEventStore();
-
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')); // no id
-        $store->append(SseEvent::message('c')->withId('3'));
-
-        self::assertSame(2, $store->count());
-    }
-
-    // ── Since (Last-Event-ID Replay) ─────────────────────────────────────
-
-    public function testSinceReturnsEventsAfterGivenId(): void
-    {
-        $store = new InMemoryEventStore();
-
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')->withId('2'));
-        $store->append(SseEvent::message('c')->withId('3'));
-
-        $result = $store->since('1');
-
-        self::assertCount(2, $result);
-        self::assertSame('2', $result[0]->id);
-        self::assertSame('3', $result[1]->id);
-    }
-
-    public function testSinceLastIdReturnsEmpty(): void
-    {
-        $store = new InMemoryEventStore();
-
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')->withId('2'));
-
-        $result = $store->since('2');
-        self::assertCount(0, $result);
-    }
-
-    public function testSinceUnknownIdReturnsEmpty(): void
-    {
-        $store = new InMemoryEventStore();
-
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')->withId('2'));
-
-        // Client is too far behind — ID evicted or never existed
-        $result = $store->since('999');
-        self::assertCount(0, $result);
-    }
-
-    public function testSinceFirstIdReturnsAllButFirst(): void
-    {
-        $store = new InMemoryEventStore();
-
-        for ($i = 1; $i <= 5; $i++) {
-            $store->append(SseEvent::message("msg{$i}")->withId((string) $i));
-        }
-
-        $result = $store->since('1');
-        self::assertCount(4, $result);
-        self::assertSame('2', $result[0]->id);
-        self::assertSame('5', $result[3]->id);
-    }
-
-    // ── Ring Buffer Capacity ─────────────────────────────────────────────
-
-    public function testCapacityEviction(): void
-    {
-        $store = new InMemoryEventStore(capacity: 3);
-
-        for ($i = 1; $i <= 5; $i++) {
-            $store->append(SseEvent::message("msg{$i}")->withId((string) $i));
-        }
-
-        // Only last 3 events remain
-        self::assertSame(3, $store->count());
-
-        // Oldest events evicted — ID "1" and "2" are gone
-        $result = $store->since('2');
-        self::assertCount(0, $result);
-
-        // ID "3" is the oldest remaining
-        $result = $store->since('3');
-        self::assertCount(2, $result);
-        self::assertSame('4', $result[0]->id);
-        self::assertSame('5', $result[1]->id);
-    }
-
-    public function testCapacityOfOne(): void
-    {
-        $store = new InMemoryEventStore(capacity: 1);
-
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')->withId('2'));
-
+        self::assertCount(1, $store);
         self::assertSame(1, $store->count());
-        self::assertCount(0, $store->since('1')); // evicted
-        self::assertCount(0, $store->since('2')); // exists but nothing after
     }
 
-    // ── Clear ────────────────────────────────────────────────────────────
-
-    public function testClear(): void
+    #[Test]
+    public function sinceReturnsTheEventsAfterTheIdOldestFirst(): void
     {
-        $store = new InMemoryEventStore();
+        $store = self::storeWith(['1', '2', '3', '4']);
 
-        $store->append(SseEvent::message('a')->withId('1'));
-        $store->append(SseEvent::message('b')->withId('2'));
-        self::assertSame(2, $store->count());
+        self::assertSame(['3', '4'], self::ids($store->since('2')));
+        self::assertSame(['2', '3', '4'], self::ids($store->since('1')));
+        self::assertSame([], $store->since('4'), 'up to date: nothing missed');
+    }
 
+    #[Test]
+    public function anUnknownIdIsNullNotAnEmptyList(): void
+    {
+        $store = self::storeWith(['1', '2']);
+
+        self::assertNull($store->since('99'));
+        self::assertNull((new InMemoryEventStore())->since('1'), 'empty store');
+    }
+
+    #[Test]
+    public function theOldestEventsDropOutAtCapacity(): void
+    {
+        $store = self::storeWith(['1', '2', '3', '4', '5'], capacity: 3);
+
+        self::assertCount(3, $store);
+        self::assertNull($store->since('2'), 'evicted: too far behind');
+        self::assertSame(['4', '5'], self::ids($store->since('3')));
+    }
+
+    #[Test]
+    public function theDefaultCapacityIsAThousandEvents(): void
+    {
+        $store = self::storeWith(array_map(strval(...), range(1, 1001)));
+
+        self::assertCount(1000, $store);
+        self::assertNull($store->since('1'));
+        self::assertCount(999, self::ids($store->since('2')));
+    }
+
+    #[Test]
+    public function aCapacityOfOneKeepsTheLatestEvent(): void
+    {
+        $store = self::storeWith(['1', '2'], capacity: 1);
+
+        self::assertCount(1, $store);
+        self::assertSame([], $store->since('2'));
+        self::assertNull($store->since('1'));
+    }
+
+    #[Test]
+    public function aRepeatedIdReplaysFromItsLatestOccurrence(): void
+    {
+        $store = self::storeWith(['a', 'b', 'a', 'c']);
+
+        self::assertSame(['c'], self::ids($store->since('a')));
+    }
+
+    #[Test]
+    public function clearEmptiesTheStore(): void
+    {
+        $store = self::storeWith(['1', '2']);
         $store->clear();
-        self::assertSame(0, $store->count());
-        self::assertCount(0, $store->since('1'));
+
+        self::assertCount(0, $store);
+        self::assertNull($store->since('1'));
     }
 
-    // ── Data Integrity ───────────────────────────────────────────────────
-
-    public function testReplayedEventsPreserveAllFields(): void
+    #[Test]
+    public function aCapacityBelowOneIsRefused(): void
     {
-        $store = new InMemoryEventStore();
-
-        $event = new SseEvent(
-            data: '{"type":"alert"}',
-            event: 'notification',
-            id: '42',
-            retry: 5000,
-        );
-        $store->append($event);
-        $store->append(SseEvent::message('next')->withId('43'));
-
-        $result = $store->since('42');
-        self::assertCount(1, $result);
-        self::assertSame('43', $result[0]->id);
-        self::assertSame('next', $result[0]->data);
+        foreach ([0, -1] as $capacity) {
+            try {
+                new InMemoryEventStore($capacity);
+                self::fail('capacity ' . $capacity);
+            } catch (InvalidConfigurationException $e) {
+                self::assertSame(SseCode::InvalidCapacity, $e->errorCode);
+            }
+        }
     }
 
-    public function testEmptyStoreReturnsEmptyArray(): void
+    /** @param list<string> $ids */
+    private static function storeWith(array $ids, ?int $capacity = null): InMemoryEventStore
     {
-        $store = new InMemoryEventStore();
+        $store = $capacity === null ? new InMemoryEventStore() : new InMemoryEventStore($capacity);
 
-        self::assertCount(0, $store->since('any'));
-        self::assertSame(0, $store->count());
+        foreach ($ids as $id) {
+            $store->append(SseEvent::message('event ' . $id)->withId($id));
+        }
+
+        return $store;
+    }
+
+    /**
+     * @param list<SseEvent>|null $events
+     *
+     * @return list<string|null>
+     */
+    private static function ids(?array $events): array
+    {
+        self::assertNotNull($events);
+
+        return array_map(static fn(SseEvent $event): ?string => $event->id, $events);
     }
 }
