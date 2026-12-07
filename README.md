@@ -1,16 +1,41 @@
 # KaririCode SSE
 
-[![PHP](https://img.shields.io/badge/PHP-8.4%2B-blue)](https://www.php.net)
+[![CI](https://github.com/KaririCode-PHP/sse/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/sse/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/kariricode/sse)](https://packagist.org/packages/kariricode/sse)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![ARFA](https://img.shields.io/badge/ARFA-1.3-orange)](https://kariricode.org/arfa)
-[![Spec](https://img.shields.io/badge/Spec-V4.3.3-purple)](https://kariricode.org/spec)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
 
-Server-Sent Events for PHP 8.4, following WHATWG HTML §9.2: immutable
-events, a serializer whose output no field value can split, an emitter for
-one client connection, a store for Last-Event-ID replay, and a request
-normalizer that lets [kariricode/router](https://github.com/KaririCode-PHP/router)
-route event-stream subscriptions. There is no event loop: you write the
-loop, in whatever concurrency model your server already has.
+Server-Sent Events: immutable events, a wire format no field value can split, and Last-Event-ID replay.
+
+It follows WHATWG HTML §9.2, with an emitter for one client connection and a
+request normalizer that lets
+[kariricode/router](https://github.com/KaririCode-PHP/router) route event-stream
+subscriptions. There is no event loop: you write the loop, in whatever
+concurrency model your server already has.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Events and the wire format](#events-and-the-wire-format)
+- [Replay after reconnection](#replay-after-reconnection)
+- [Router integration](#router-integration)
+- [Errors](#errors)
+- [Conformance](#conformance)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+## Requirements
+
+Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^4.1 and
+`psr/http-message` ^2.0 (the last two are used only by `SseNormalizer`).
 
 ## Installation
 
@@ -18,10 +43,7 @@ loop, in whatever concurrency model your server already has.
 composer require kariricode/sse
 ```
 
-Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^4.1 and
-`psr/http-message` ^2.0 (the last two are used only by `SseNormalizer`).
-
-## Quick start
+## Usage
 
 ```php
 use KaririCode\Sse\Emitter\SseEmitter;
@@ -139,6 +161,19 @@ Codes come from block 1600–1699 of the
 [ecosystem registry](https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md);
 messages start with `[SSE_<code>]`.
 
+## Conformance
+
+| Standard | Declared in `composer.json` |
+|---|---|
+| KaririCode Specification | V4.3.3 |
+| ARFA | 1.3, level 1 |
+| OWASP ASVS | 5.0, level 1 |
+| Error codes | SSE 1600–1699 |
+
+The ASVS 5.0 requirements, one by one, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
+latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+
 ## Development
 
 The toolchain comes from KaririCode Devkit (ADR-004): `devkit.php` pins
@@ -166,6 +201,22 @@ composer sbom       # CycloneDX 1.5 SBOM
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | measured gates |
 | [SECURITY](SECURITY.md) | reporting and threat model |
 
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/sse/issues); pull requests
+must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE) © Walmir Silva
