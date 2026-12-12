@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.1.0] — 2026-12-12
+
 ### Added
 
 - `SseEvent::failure(Failure)`: the error event of a kariricode/exception
