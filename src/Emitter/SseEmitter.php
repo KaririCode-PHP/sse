@@ -46,6 +46,8 @@ use KaririCode\Sse\Exception\StreamException;
  * References: WHATWG HTML §9.2; RFC 9110 §8.3 (Content-Type); ADR-001.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#server-sent-events-intro
+ *
+ * @api
  */
 final class SseEmitter implements Emitter
 {

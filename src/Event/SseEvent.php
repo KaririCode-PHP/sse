@@ -35,6 +35,8 @@ use KaririCode\Sse\Exception\InvalidEventException;
  * References: WHATWG HTML §9.2.6 (event stream interpretation); ADR-002.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
+ *
+ * @api
  */
 final readonly class SseEvent
 {

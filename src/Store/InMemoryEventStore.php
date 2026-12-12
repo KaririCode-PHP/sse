@@ -39,6 +39,8 @@ use KaririCode\Sse\Exception\InvalidConfigurationException;
  * References: WHATWG HTML §9.2.4; ADR-005.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header
+ *
+ * @api
  */
 final class InMemoryEventStore implements EventStore
 {

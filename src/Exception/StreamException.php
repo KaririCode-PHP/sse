@@ -31,6 +31,8 @@ use KaririCode\Exception\RuntimeException;
  * ADR-003.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#sse-processing-model
+ *
+ * @api
  */
 final class StreamException extends RuntimeException
 {

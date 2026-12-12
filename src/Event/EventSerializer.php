@@ -30,6 +30,8 @@ namespace KaririCode\Sse\Event;
  * ADR-002.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream
+ *
+ * @api
  */
 final class EventSerializer
 {
