@@ -32,6 +32,8 @@ use KaririCode\Exception\ValidationException;
  * References: KaririCode Spec V4.3.3 §8.4 and §20.1; ADR-002; ADR-003.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
+ *
+ * @api
  */
 final class InvalidEventException extends ValidationException
 {

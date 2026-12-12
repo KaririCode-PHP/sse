@@ -37,6 +37,8 @@ use KaririCode\Sse\Event\SseEvent;
  * References: WHATWG HTML §9.2; ADR-001.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html
+ *
+ * @api
  */
 interface Emitter
 {

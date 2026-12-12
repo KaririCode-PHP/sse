@@ -29,6 +29,8 @@ use KaririCode\Exception\ValidationException;
  * RequestNormalizer; ADR-003.
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
+ *
+ * @api
  */
 final class UnsupportedRequestException extends ValidationException
 {

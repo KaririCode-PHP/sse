@@ -45,6 +45,8 @@ use Psr\Http\Message\ServerRequestInterface;
  * (quality values) and §12.5.1 (Accept); WHATWG HTML §9.2.2; ADR-001.
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
+ *
+ * @api
  */
 final class SseNormalizer implements RequestNormalizer
 {

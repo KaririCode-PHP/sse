@@ -36,6 +36,8 @@ use KaririCode\Sse\Event\SseEvent;
  * References: WHATWG HTML §9.2.4 (Last-Event-ID); ADR-005.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header
+ *
+ * @api
  */
 interface EventStore extends \Countable
 {

@@ -26,6 +26,8 @@ use KaririCode\Exception\ConfigurationException;
  * References: KaririCode Spec V4.3.3 §8.4; ADR-003.
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#concept-event-stream-reconnection-time
+ *
+ * @api
  */
 final class InvalidConfigurationException extends ConfigurationException
 {
