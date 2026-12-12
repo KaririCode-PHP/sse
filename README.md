@@ -23,6 +23,7 @@ concurrency model your server already has.
 - [Events and the wire format](#events-and-the-wire-format)
 - [Replay after reconnection](#replay-after-reconnection)
 - [Router integration](#router-integration)
+- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -155,6 +156,13 @@ if ($normalizer->canNormalize($request)) {           // Accept: text/event-strea
 The normalizer claims a PSR-7 server request whose Accept header lists
 `text/event-stream` with a quality above zero. `*/*` and `text/*` do not
 count, so ordinary page requests stay with the HTTP normalizer.
+
+## Limits
+
+- It writes event streams; it does not read them, which is the browser's job ([SPEC-001](docs/spec/SPEC-001-sse-architecture.md)).
+- A closed emitter cannot start again ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
+- Replay covers only events with a non-empty id still held by the store: for an id the store no longer holds, `since()` returns `null` and the client must resynchronise ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
+- The web SAPI path (headers, output buffers, `connection_aborted()`) is not covered by the unit suite ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 
 ## Errors
 
