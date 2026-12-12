@@ -46,6 +46,7 @@ composer require kariricode/sse
 ## Usage
 
 ```php
+// illustrative — streams events to the browser until the client leaves
 use KaririCode\Sse\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
 
@@ -75,6 +76,9 @@ pass a stream instead; the emitter then sends no headers and leaves the
 stream open on `close()`:
 
 ```php
+use KaririCode\Sse\Emitter\SseEmitter;
+
+$stream = fopen('php://memory', 'w+'); // any writable stream
 $emitter = new SseEmitter(output: $stream);
 ```
 
@@ -94,6 +98,9 @@ An id or event type with a line break is refused when the event is built
 value.
 
 ```php
+use KaririCode\Sse\Event\EventSerializer;
+use KaririCode\Sse\Event\SseEvent;
+
 (new EventSerializer())->serialize(new SseEvent("a\r\nb", 'update', '42', 1000));
 // "id: 42\nevent: update\nretry: 1000\ndata: a\ndata: b\n\n"
 ```
@@ -101,6 +108,7 @@ value.
 ## Replay after reconnection
 
 ```php
+// illustrative — $payload, $sequence and the reconnecting request are your application's
 use KaririCode\Sse\Store\InMemoryEventStore;
 
 $store = new InMemoryEventStore(capacity: 1000);
@@ -129,6 +137,7 @@ contract.
 ## Router integration
 
 ```php
+// illustrative — needs kariricode/router and your subscribe handler
 use KaririCode\Router\Core\RouteRegistry;
 use KaririCode\Sse\Integration\SseNormalizer;
 
