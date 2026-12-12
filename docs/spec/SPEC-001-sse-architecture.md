@@ -12,7 +12,8 @@ request normalizer that lets kariricode/router route event-stream
 subscriptions. It does not read event streams (that is the browser's
 EventSource) and has no event loop (ADR-001).
 
-Dependencies: `kariricode/exception` ^2.0.2 (family bases, code table),
+Dependencies: `kariricode/exception` ^2.1 (family bases, code table, the
+classification of a failure),
 `kariricode/router` ^4.1 and `psr/http-message` ^2.0, both imported only by
 `Integration\SseNormalizer`.
 
@@ -22,8 +23,8 @@ Dependencies: `kariricode/exception` ^2.0.2 (family bases, code table),
 |---|---|---|
 | `Contract\Emitter` | interface | lifecycle of one connection: start, emit, ping, isConnected, close |
 | `Contract\EventStore` | interface, `\Countable` | append, since (replay), clear |
-| `Emitter\SseEmitter` | final class | SAPI output or a given stream (ADR-001) |
-| `Event\SseEvent` | final readonly | data, event type, id, retry; validated on construction (ADR-002) |
+| `Emitter\SseEmitter` | final class | SAPI output or a given stream (ADR-001); `fail()` ends the stream with an error event (ADR-006) |
+| `Event\SseEvent` | final readonly | data, event type, id, retry; validated on construction (ADR-002); `failure()` builds the error event (ADR-006) |
 | `Event\EventSerializer` | final class | event and comment frames |
 | `Store\InMemoryEventStore` | final class | bounded buffer of one process (ADR-005) |
 | `Integration\SseNormalizer` | final class | router `RequestNormalizer` for event-stream requests |
@@ -57,7 +58,14 @@ start()   SAPI output only: refuse if output started (1620); send
 emit()    start if needed; serialize; write the whole frame; flush.
 ping()    start if needed; write ": ping".
 close()   close the stream the emitter opened; a given stream stays open.
+fail()    emit SseEvent::failure($failure), then close() (ADR-006).
 ```
+
+`SseEvent::failure()` is the error event of KaririCode Specification
+ADR-001: type `error`, data the failure as one line of JSON
+(`{"code","message","reason","errors","retryAfterSeconds"}`, the last three
+only when present), and `retry` the failure's delay in milliseconds when it
+has one. A failure known before the first event belongs to the HTTP status.
 
 A refused write closes the emitter and throws `StreamException` 1621; any
 write after `close()` throws 1622, and a closed emitter cannot start again.

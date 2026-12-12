@@ -73,6 +73,29 @@ $emitter->close();
 the connection. A failed write means the client left: the emitter closes
 itself and throws `StreamException` (`[SSE_1621]`).
 
+A failure after the stream started ends it with an error event (ADR-006).
+`fail()` sends the failure as one line of JSON and closes the stream; when
+the failure has a delay, `retry` makes the browser wait that long before it
+reconnects:
+
+```php
+// illustrative — inside the loop above
+use KaririCode\Exception\Failure;
+
+try {
+    $emitter->emit(SseEvent::named('sensor.update', $sensors->readJson()));
+} catch (\Throwable $e) {
+    $emitter->fail(Failure::of($e));
+    // event: error
+    // data: {"code":"RUNTIME","message":"The service is temporarily unavailable; try again later."}
+}
+```
+
+The browser dispatches it to the `error` listeners of the `EventSource` as a
+`MessageEvent`; `event.data` tells it apart from a connection error. A
+failure known before the first event belongs to the HTTP status: throw it to
+the HTTP layer instead of starting the stream.
+
 Servers that own the connection (ReactPHP, Swoole, RoadRunner) and tests
 pass a stream instead; the emitter then sends no headers and leaves the
 stream open on `close()`:
@@ -222,6 +245,7 @@ composer sbom       # CycloneDX 1.5 SBOM
 | [ADR-003](docs/adr/ADR-003-exception-families-and-code-block.md) | exception families and block 1600–1699 |
 | [ADR-004](docs/adr/ADR-004-toolchain-through-kcode.md) | quality gates through kcode |
 | [ADR-005](docs/adr/ADR-005-replay-semantics.md) | replay tells "nothing missed" from "too far behind" |
+| [ADR-006](docs/adr/ADR-006-failures-as-an-error-event.md) | a failure ends the stream with an error event |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | measured gates |
 | [SECURITY](SECURITY.md) | reporting and threat model |
 

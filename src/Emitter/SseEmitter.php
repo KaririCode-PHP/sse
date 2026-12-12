@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Emitter;
 
+use KaririCode\Exception\Failure;
 use KaririCode\Sse\Contract\Emitter;
 use KaririCode\Sse\Event\EventSerializer;
 use KaririCode\Sse\Event\SseEvent;
@@ -20,6 +21,7 @@ use KaririCode\Sse\Exception\StreamException;
  * tests and servers that own the connection (ReactPHP, Swoole, RoadRunner).
  * SSE has no close frame: a failed write is how the server learns that the
  * client left, so the emitter closes itself and throws StreamException.
+ * fail() ends the stream with the error event of a failure (ADR-006).
  *
  * ARFA 1.3: P2 (terminal stage: event → frame → client). Spec V4.3.3:
  * final service holding the state of one connection.
@@ -43,7 +45,8 @@ use KaririCode\Sse\Exception\StreamException;
  *         sleep(1);
  *     }
  *
- * References: WHATWG HTML §9.2; RFC 9110 §8.3 (Content-Type); ADR-001.
+ * References: WHATWG HTML §9.2; RFC 9110 §8.3 (Content-Type); ADR-001,
+ * ADR-006; KaririCode Specification ADR-001 (decision 5).
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#server-sent-events-intro
  *
@@ -106,6 +109,20 @@ final class SseEmitter implements Emitter
     {
         $this->start();
         $this->write($this->serializer->serialize($event));
+    }
+
+    /**
+     * Ends the stream with the error event of $failure (SseEvent::failure()).
+     * A failure known before the first event belongs to the HTTP status:
+     * throw it to the HTTP layer instead of starting the stream. Called
+     * before start(), fail() still starts the stream, so the client learns
+     * why it ends. A client that left makes it throw StreamException, as
+     * emit() does.
+     */
+    public function fail(Failure $failure): void
+    {
+        $this->emit(SseEvent::failure($failure));
+        $this->close();
     }
 
     #[\Override]
