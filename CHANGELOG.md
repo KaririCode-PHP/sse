@@ -6,6 +6,21 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.1.0] — 2026-12-12
+
+### Added
+
+- `SseEvent::failure(Failure)`: the error event of a kariricode/exception
+  `Failure`, type `error`, data the failure as JSON with its category as
+  `code`, and the failure's delay as `retry` (ADR-006).
+- `SseEmitter::fail(Failure)`: emits that event and ends the stream, as
+  KaririCode Specification ADR-001 decides for SSE.
+
+### Changed
+
+- Requires kariricode/exception `^2.1` (and through it kariricode/contract
+  `^2.14.1`).
+
 ## [4.0.0] — 2026-11-27
 
 First published release. The code is the reviewed 4.0 (kariricode-sse-v4.0,

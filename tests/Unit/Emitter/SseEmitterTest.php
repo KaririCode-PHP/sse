@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Tests\Unit\Emitter;
 
+use KaririCode\Contract\Exception\ResourceExhausted;
+use KaririCode\Exception\Failure;
 use KaririCode\Sse\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
 use KaririCode\Sse\Exception\InvalidConfigurationException;
@@ -110,6 +112,42 @@ final class SseEmitterTest extends TestCase
         }
 
         self::assertSame("retry: 3000\n\n", $this->written());
+    }
+
+    /** ADR-006: an error event ends the stream. */
+    #[Test]
+    public function failSendsTheErrorEventAndEndsTheStream(): void
+    {
+        $emitter = new SseEmitter(output: $this->stream);
+        $emitter->emit(SseEvent::message('first'));
+
+        $emitter->fail(Failure::of(new class ('quota') extends \RuntimeException implements ResourceExhausted {
+            public ?int $retryAfterSeconds = 30;
+        }));
+
+        self::assertSame(
+            "retry: 3000\n\n"
+            . "data: first\n\n"
+            . "event: error\nretry: 30000\ndata: {\"code\":\"RESOURCE_EXHAUSTED\",\"message\":\"Too many requests; try again later.\",\"retryAfterSeconds\":30}\n\n",
+            $this->written(),
+        );
+        self::assertFalse($emitter->isConnected());
+        $this->expectExceptionObject(StreamException::closed());
+        $emitter->emit(SseEvent::message('late'));
+    }
+
+    #[Test]
+    public function failBeforeTheFirstEventStillTellsTheClientWhyTheStreamEnds(): void
+    {
+        $emitter = new SseEmitter(output: $this->stream);
+
+        $emitter->fail(Failure::of(new \LogicException('secret')));
+
+        self::assertSame(
+            "retry: 3000\n\nevent: error\ndata: {\"code\":\"INTERNAL\",\"message\":\"The server could not complete the request.\"}\n\n",
+            $this->written(),
+        );
+        self::assertFalse($emitter->isConnected());
     }
 
     #[Test]

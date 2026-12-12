@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Event;
 
+use KaririCode\Exception\Failure;
 use KaririCode\Sse\Exception\InvalidEventException;
 
 /**
@@ -13,7 +14,8 @@ use KaririCode\Sse\Exception\InvalidEventException;
  * and let the rest of the value pose as another field; the constructor
  * refuses such values, and EventSerializer splits multi-line data into one
  * `data:` field per line. Withers return a new event, so one instance can go
- * to many emitters and to the store.
+ * to many emitters and to the store. failure() builds the error event that
+ * ends a stream (ADR-006).
  *
  * ARFA 1.3: P1 (immutable state). Spec V4.3.3: Value Object, final
  * readonly, validated on construction.
@@ -32,7 +34,12 @@ use KaririCode\Sse\Exception\InvalidEventException;
  *         ->withId((string) $sequence)
  *         ->withRetry(5000);
  *
- * References: WHATWG HTML §9.2.6 (event stream interpretation); ADR-002.
+ *     SseEvent::failure(Failure::of($exception));
+ *     // event: error
+ *     // data: {"code":"NOT_FOUND","message":"The requested resource does not exist."}
+ *
+ * References: WHATWG HTML §9.2.6 (event stream interpretation); ADR-002,
+ * ADR-006; KaririCode Specification ADR-001 (decision 5).
  *
  * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
  *
@@ -75,6 +82,35 @@ final readonly class SseEvent
     public static function named(string $event, string $data): self
     {
         return new self($data, $event);
+    }
+
+    /**
+     * The error event of a failure: type "error", data the failure as JSON
+     * ({"code", "message", "reason", "errors", "retryAfterSeconds"}, the last
+     * three only when the failure has them), and the failure's delay as the
+     * reconnection time. Invalid UTF-8 in a text becomes U+FFFD.
+     */
+    public static function failure(Failure $failure): self
+    {
+        $error = ['code' => $failure->category->value, 'message' => $failure->message];
+
+        if ($failure->code !== null) {
+            $error['reason'] = $failure->code;
+        }
+
+        foreach ($failure->violations as $violation) {
+            $error['errors'][] = ['field' => $violation->field, 'code' => $violation->code, 'message' => $violation->message];
+        }
+
+        if ($failure->retryAfterSeconds !== null) {
+            $error['retryAfterSeconds'] = $failure->retryAfterSeconds;
+        }
+
+        return new self(
+            data: json_encode($error, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+            event: 'error',
+            retry: $failure->retryAfterSeconds === null ? null : $failure->retryAfterSeconds * 1000,
+        );
     }
 
     public function withId(string $id): self

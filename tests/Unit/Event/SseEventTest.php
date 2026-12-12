@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Tests\Unit\Event;
 
+use KaririCode\Contract\Exception\NotFound;
+use KaririCode\Contract\Exception\ResourceExhausted;
+use KaririCode\Contract\Result\ValidationError;
+use KaririCode\Contract\Result\ValidationResult;
+use KaririCode\Exception\Failure;
 use KaririCode\Sse\Event\SseEvent;
 use KaririCode\Sse\Exception\InvalidEventException;
 use KaririCode\Sse\Exception\SseCode;
@@ -82,6 +87,56 @@ final class SseEventTest extends TestCase
     {
         $this->assertRefused(SseCode::InvalidRetry, static fn(): SseEvent => new SseEvent('x', retry: -1), '-1');
         $this->assertRefused(SseCode::InvalidRetry, static fn(): SseEvent => SseEvent::message('x')->withRetry(-5000), '-5000');
+    }
+
+    /** ADR-006: the error event carries the failure as JSON and its delay as the reconnection time. */
+    #[Test]
+    public function aFailureBecomesAnErrorEventWithOnlyTheFieldsItHas(): void
+    {
+        $notFound = SseEvent::failure(Failure::of(new class ('[INV_7210] The invoice does not exist.') extends \RuntimeException implements NotFound {}));
+        $quota = SseEvent::failure(Failure::of(new class ('quota') extends \RuntimeException implements ResourceExhausted {
+            public ?int $retryAfterSeconds = 30;
+        }));
+        $internal = SseEvent::failure(Failure::of(new \LogicException('secret')));
+
+        self::assertSame(['error', null, null], [$notFound->event, $notFound->id, $notFound->retry]);
+        self::assertSame('{"code":"NOT_FOUND","message":"The invoice does not exist.","reason":"INV_7210"}', $notFound->data);
+        self::assertSame(['error', 30_000], [$quota->event, $quota->retry]);
+        self::assertSame('{"code":"RESOURCE_EXHAUSTED","message":"Too many requests; try again later.","retryAfterSeconds":30}', $quota->data);
+        self::assertSame('{"code":"INTERNAL","message":"The server could not complete the request."}', $internal->data);
+    }
+
+    #[Test]
+    public function theFieldErrorsOfAValidationFailureAreListed(): void
+    {
+        $result = new class implements ValidationResult {
+            public bool $isValid = false;
+
+            /** @var list<ValidationError> */
+            public array $errors;
+
+            public function __construct()
+            {
+                $this->errors = [new class implements ValidationError {
+                    public string $field = 'customer.email';
+                    public string $code = 'email.format';
+                    public string $message = 'The e-mail address is not valid.';
+                }];
+            }
+        };
+
+        self::assertSame(
+            '{"code":"VALIDATION","message":"The request content is invalid.","errors":[{"field":"customer.email","code":"email.format","message":"The e-mail address is not valid."}]}',
+            SseEvent::failure(Failure::invalid($result))->data,
+        );
+    }
+
+    #[Test]
+    public function aTextThatIsNotUtf8IsRepairedRatherThanRefused(): void
+    {
+        $failure = Failure::of(new class ("Fatura S\xE3o Paulo n\xE3o existe.") extends \RuntimeException implements NotFound {});
+
+        self::assertSame('{"code":"NOT_FOUND","message":"Fatura S' . "\u{FFFD}" . 'o Paulo n' . "\u{FFFD}" . 'o existe."}', SseEvent::failure($failure)->data);
     }
 
     /** @param \Closure(): SseEvent $build */
