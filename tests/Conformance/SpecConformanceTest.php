@@ -239,7 +239,7 @@ final class SpecConformanceTest extends TestCase
             }
 
             self::assertGreaterThan(0, $factories, $type->getName());
-            self::assertSame(0, preg_match('/new self\(\s*+(?!SseCode::)/', $source), $type->getName() . ': every code is an SseCode case');
+            self::assertSame(0, preg_match('/new self\(\s*+(?!(?:(?:error)?[cC]ode:\s*+)?SseCode::)/', $source), $type->getName() . ': every code is an SseCode case');
             self::assertFalse(self::interpolates($source), $type->getName() . ': no interpolated values; identifiers go through quote() (E-047)');
         }
     }
@@ -364,7 +364,7 @@ final class SpecConformanceTest extends TestCase
         $composer = json_decode((string) file_get_contents(self::ROOT . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(
-            ['php' => '^8.4', 'kariricode/exception' => '^2.1', 'kariricode/router' => '^4.1', 'psr/http-message' => '^2.0'],
+            ['php' => '^8.4', 'kariricode/exception' => '^2.1', 'kariricode/router' => '^5.0', 'psr/http-message' => '^2.0'],
             $composer['require'],
             'Spec V4.3.3 §31: coupling through the integrator packages; 2.1 is the first exception release with Failure (ADR-006)',
         );

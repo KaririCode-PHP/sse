@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\Sse\Tests\Unit\Store;
+namespace KaririCode\Sse\Tests\Unit\Core\Store;
 
+use KaririCode\Sse\Core\Store\InMemoryEventStore;
 use KaririCode\Sse\Event\SseEvent;
 use KaririCode\Sse\Exception\InvalidConfigurationException;
 use KaririCode\Sse\Exception\SseCode;
-use KaririCode\Sse\Store\InMemoryEventStore;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

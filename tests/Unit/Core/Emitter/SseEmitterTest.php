@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\Sse\Tests\Unit\Emitter;
+namespace KaririCode\Sse\Tests\Unit\Core\Emitter;
 
 use KaririCode\Contract\Exception\ResourceExhausted;
 use KaririCode\Exception\Failure;
-use KaririCode\Sse\Emitter\SseEmitter;
+use KaririCode\Sse\Core\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
 use KaririCode\Sse\Exception\InvalidConfigurationException;
 use KaririCode\Sse\Exception\SseCode;

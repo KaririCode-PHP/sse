@@ -115,11 +115,11 @@ final readonly class SseEvent
 
     public function withId(string $id): self
     {
-        return new self($this->data, $this->event, $id, $this->retry);
+        return new self(data: $this->data, event: $this->event, id: $id, retry: $this->retry);
     }
 
     public function withRetry(int $milliseconds): self
     {
-        return new self($this->data, $this->event, $this->id, $milliseconds);
+        return new self(data: $this->data, event: $this->event, id: $this->id, retry: $milliseconds);
     }
 }
