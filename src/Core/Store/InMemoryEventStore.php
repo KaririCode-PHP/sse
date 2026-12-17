@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\Sse\Store;
+namespace KaririCode\Sse\Core\Store;
 
 use KaririCode\Sse\Contract\EventStore;
 use KaririCode\Sse\Event\SseEvent;

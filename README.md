@@ -36,7 +36,7 @@ concurrency model your server already has.
 
 ## Requirements
 
-Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^4.1 and
+Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^5.0 and
 `psr/http-message` ^2.0 (the last two are used only by `SseNormalizer`).
 
 ## Installation
@@ -49,7 +49,7 @@ composer require kariricode/sse
 
 ```php
 // illustrative — streams events to the browser until the client leaves
-use KaririCode\Sse\Emitter\SseEmitter;
+use KaririCode\Sse\Core\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
 
 set_time_limit(0);
@@ -101,7 +101,7 @@ pass a stream instead; the emitter then sends no headers and leaves the
 stream open on `close()`:
 
 ```php
-use KaririCode\Sse\Emitter\SseEmitter;
+use KaririCode\Sse\Core\Emitter\SseEmitter;
 
 $stream = fopen('php://memory', 'w+'); // any writable stream
 $emitter = new SseEmitter(output: $stream);
@@ -134,7 +134,7 @@ use KaririCode\Sse\Event\SseEvent;
 
 ```php
 // illustrative — $payload, $sequence and the reconnecting request are your application's
-use KaririCode\Sse\Store\InMemoryEventStore;
+use KaririCode\Sse\Core\Store\InMemoryEventStore;
 
 $store = new InMemoryEventStore(capacity: 1000);
 
@@ -218,7 +218,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 12 public types tagged `@api` are covered: within 4.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). Message texts, performance and cache or serialized formats are not part of the promise.
+The 12 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

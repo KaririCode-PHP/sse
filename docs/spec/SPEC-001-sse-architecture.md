@@ -14,7 +14,7 @@ EventSource) and has no event loop (ADR-001).
 
 Dependencies: `kariricode/exception` ^2.1 (family bases, code table, the
 classification of a failure),
-`kariricode/router` ^4.1 and `psr/http-message` ^2.0, both imported only by
+`kariricode/router` ^5.0 and `psr/http-message` ^2.0, both imported only by
 `Integration\SseNormalizer`.
 
 ## 2. Types
@@ -23,10 +23,10 @@ classification of a failure),
 |---|---|---|
 | `Contract\Emitter` | interface | lifecycle of one connection: start, emit, ping, isConnected, close |
 | `Contract\EventStore` | interface, `\Countable` | append, since (replay), clear |
-| `Emitter\SseEmitter` | final class | SAPI output or a given stream (ADR-001); `fail()` ends the stream with an error event (ADR-006) |
+| `Core\Emitter\SseEmitter` | final class | SAPI output or a given stream (ADR-001); `fail()` ends the stream with an error event (ADR-006) |
 | `Event\SseEvent` | final readonly | data, event type, id, retry; validated on construction (ADR-002); `failure()` builds the error event (ADR-006) |
 | `Event\EventSerializer` | final class | event and comment frames |
-| `Store\InMemoryEventStore` | final class | bounded buffer of one process (ADR-005) |
+| `Core\Store\InMemoryEventStore` | final class | bounded buffer of one process (ADR-005) |
 | `Integration\SseNormalizer` | final class | router `RequestNormalizer` for event-stream requests |
 | `Exception\SseCode` | enum, `ErrorCode` | codes 1600–1699, prefix SSE (ADR-003) |
 | `Exception\InvalidEventException` | final, Validation | 1600–1602 |

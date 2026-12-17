@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace KaririCode\Sse\Emitter;
+namespace KaririCode\Sse\Core\Emitter;
 
 use KaririCode\Exception\Failure;
 use KaririCode\Sse\Contract\Emitter;
