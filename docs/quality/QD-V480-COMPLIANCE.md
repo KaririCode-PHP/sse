@@ -1,11 +1,11 @@
 # QD-V480-COMPLIANCE: kariricode/sse
 
 Quality record against KaririCode Specification 4.8.1 (§29.4), written from
-measured runs: the CI run of `main` at `955197b0fecc80de51cb6699e7a600631586715f`
-(2026-12-18), [run 50233469367](https://github.com/KaririCode-PHP/sse/actions/runs/50233469367), on PHP 8.4.29 with
+measured runs: the CI run of `main` at `be5af8ff5fbd8852511bd63b58c96d8bd7a0e03e`
+(2026-12-18), [run 50245257458](https://github.com/KaririCode-PHP/sse/actions/runs/50245257458), on PHP 8.4.29 with
 KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
 `a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
-tools locked in `devkit.lock`. The component version is 6.0.0, released from this revision.
+tools locked in `devkit.lock`. The component version is 6.0.1, released from this revision.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
@@ -19,7 +19,7 @@ tools locked in `devkit.lock`. The component version is 6.0.0, released from thi
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
 | Complexity | `composer complexity` | §13 budgets | 61 methods within the §13 budgets of the Specification 4.8.0; 0 accepted breaches | pass |
-| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 21 file(s) in 17 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 21 file(s) in 28 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Instruction counts | `kcode perf:cachegrind` | the declared benchmarks against their baseline | none declared: the README states no performance number, and the component is not on the request path: an application runs it on its event-stream endpoints, not for every request it serves (E-078) | not applicable |
 | Unit tests | `composer test` | every suite passes; failOn* set | 113 tests, 732 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 95%, mutation code coverage 100%, 11 escaped | pass |
@@ -32,7 +32,7 @@ PHPStan and Psalm run without a baseline, and the `perf:audit` baseline is empty
 ## Reproduction
 
 CI repeats every row above on each push to `main` and on each pull request
-([run 50233469367](https://github.com/KaririCode-PHP/sse/actions/runs/50233469367)).
+([run 50245257458](https://github.com/KaririCode-PHP/sse/actions/runs/50245257458)).
 
 ## Not automated
 
