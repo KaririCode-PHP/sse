@@ -8,8 +8,11 @@ use KaririCode\Exception\Failure;
 use KaririCode\Sse\Contract\Emitter;
 use KaririCode\Sse\Event\EventSerializer;
 use KaririCode\Sse\Event\SseEvent;
-use KaririCode\Sse\Exception\InvalidConfigurationException;
-use KaririCode\Sse\Exception\StreamException;
+use KaririCode\Sse\Exception\HeadersAlreadySentException;
+use KaririCode\Sse\Exception\InvalidOutputException;
+use KaririCode\Sse\Exception\InvalidRetryIntervalException;
+use KaririCode\Sse\Exception\StreamClosedException;
+use KaririCode\Sse\Exception\WriteFailedException;
 
 /**
  * Writes Server-Sent Events to the PHP SAPI output, or to a stream given to
@@ -23,7 +26,7 @@ use KaririCode\Sse\Exception\StreamException;
  * client left, so the emitter closes itself and throws StreamException.
  * fail() ends the stream with the error event of a failure (ADR-006).
  *
- * ARFA 1.3: P2 (terminal stage: event → frame → client). Spec V4.3.3:
+ * ARFA 1.3: P2 (terminal stage: event → frame → client). Specification 4.8.1:
  * final service holding the state of one connection.
  *
  * Preconditions: with the SAPI output, nothing may have been sent before
@@ -76,11 +79,11 @@ final class SseEmitter implements Emitter
         mixed $output = null,
     ) {
         if ($retryMilliseconds < 0) {
-            throw InvalidConfigurationException::negativeRetryInterval();
+            throw InvalidRetryIntervalException::negative();
         }
 
         if ($output !== null && !self::isOpenStream($output)) {
-            throw InvalidConfigurationException::outputIsNotAStream();
+            throw InvalidOutputException::notAStream();
         }
 
         $this->serializer = new EventSerializer();
@@ -96,7 +99,7 @@ final class SseEmitter implements Emitter
         }
 
         if ($this->closed) {
-            throw StreamException::closed();
+            throw StreamClosedException::afterClose();
         }
 
         $this->stream ??= self::openSapiOutput();
@@ -167,7 +170,7 @@ final class SseEmitter implements Emitter
         $stream = $this->stream;
 
         if ($this->closed || !self::isOpenStream($stream)) {
-            throw StreamException::closed();
+            throw StreamClosedException::afterClose();
         }
 
         // fwrite() may write part of the data; a partial frame would corrupt
@@ -178,7 +181,7 @@ final class SseEmitter implements Emitter
             if ($written === false || $written === 0) {
                 $this->close();
 
-                throw StreamException::writeFailed();
+                throw WriteFailedException::refused();
             }
         }
 
@@ -197,7 +200,7 @@ final class SseEmitter implements Emitter
     private static function openSapiOutput(): mixed
     {
         if (headers_sent($file, $line)) {
-            throw StreamException::headersAlreadySent($file, $line);
+            throw HeadersAlreadySentException::at($file, $line);
         }
 
         header('Content-Type: text/event-stream');
@@ -209,7 +212,7 @@ final class SseEmitter implements Emitter
 
         $stream = self::quietly(static fn(): mixed => fopen('php://output', 'w'));
 
-        return self::isOpenStream($stream) ? $stream : throw StreamException::writeFailed();
+        return self::isOpenStream($stream) ? $stream : throw WriteFailedException::refused();
     }
 
     /** Flushes and removes the output buffers; one that refuses removal ends the loop. */

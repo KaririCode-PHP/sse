@@ -25,7 +25,7 @@ use ReflectionNamedType;
 use ReflectionProperty;
 
 /**
- * KaririCode Spec V4.3.3 conformance of src/ (§29.2): every rule runs over
+ * KaririCode Specification 4.8.1 conformance of src/ (§29.2): every rule runs over
  * every type. The accepted deviations are listed here and in the quality
  * report (docs/quality/QD-V433-COMPLIANCE.md §3), and the rules fail when
  * the list and the code drift apart.
@@ -78,7 +78,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(12, self::types(), 'src/ holds the 12 types of SPEC-001 §2');
+        self::assertCount(21, self::types(), 'src/ holds the 21 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -145,7 +145,8 @@ final class SpecConformanceTest extends TestCase
         $found = [];
 
         foreach (self::types() as $type) {
-            foreach ($type->getProperties() as $property) {
+            // An interface holds no state: its properties are what its implementations read.
+            foreach ($type->isInterface() ? [] : $type->getProperties() as $property) {
                 if ($property->getDeclaringClass()->getName() !== $type->getName()) {
                     continue;
                 }
@@ -203,7 +204,7 @@ final class SpecConformanceTest extends TestCase
         $exceptions = 0;
 
         foreach (self::types() as $type) {
-            if (!$type->isSubclassOf(\Throwable::class)) {
+            if (!$type->isSubclassOf(\Throwable::class) || $type->isInterface()) {
                 continue;
             }
 
@@ -213,14 +214,14 @@ final class SpecConformanceTest extends TestCase
             self::assertContains($type->getParentClass() === false ? null : $type->getParentClass()->getName(), self::FAMILY_BASES, $type->getName() . ': extends a kariricode/exception base');
         }
 
-        self::assertSame(4, $exceptions);
+        self::assertSame(count(SseCode::cases()), $exceptions, 'one final class per code (ADR-007)');
     }
 
     #[Test]
     public function concreteExceptionsAreBuiltByNamedConstructorsThatUseSseCode(): void
     {
         foreach (self::types() as $type) {
-            if (!$type->isSubclassOf(\Throwable::class)) {
+            if (!$type->isSubclassOf(\Throwable::class) || $type->isInterface()) {
                 continue;
             }
 
@@ -239,7 +240,7 @@ final class SpecConformanceTest extends TestCase
             }
 
             self::assertGreaterThan(0, $factories, $type->getName());
-            self::assertSame(0, preg_match('/new self\(\s*+(?!(?:(?:error)?[cC]ode:\s*+)?SseCode::)/', $source), $type->getName() . ': every code is an SseCode case');
+            self::assertSame(1, preg_match('/private function __construct\(.*\R\s*\{\R\s*parent::__construct\((?:errorCode:\s*+)?SseCode::\w+/', $source), $type->getName() . ': the private constructor fixes an SseCode case');
             self::assertFalse(self::interpolates($source), $type->getName() . ': no interpolated values; identifiers go through quote() (E-047)');
         }
     }
@@ -305,7 +306,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = glob(self::ROOT . '/docs/adr/ADR-[0-9][0-9][0-9]-*.md') ?: [];
-        self::assertCount(6, $adrs);
+        self::assertCount(7, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -366,12 +367,12 @@ final class SpecConformanceTest extends TestCase
         self::assertSame(
             ['php' => '^8.4', 'kariricode/exception' => '^2.1', 'kariricode/router' => '^5.0', 'psr/http-message' => '^2.0'],
             $composer['require'],
-            'Spec V4.3.3 §31: coupling through the integrator packages; 2.1 is the first exception release with Failure (ADR-006)',
+            'Specification 4.8.1 §31: coupling through the integrator packages; 2.1 is the first exception release with Failure (ADR-006)',
         );
         self::assertArrayNotHasKey('require-dev', $composer, 'the toolchain comes from devkit.php (ADR-004)');
         self::assertSame(['version' => '1.3', 'level' => 1], $composer['extra']['kariricode']['arfa'], '§29.3 G4');
         self::assertSame(['version' => '5.0', 'level' => 1], $composer['extra']['kariricode']['asvs'], '§29.3 G4');
-        self::assertSame('4.6.0', $composer['extra']['kariricode']['spec'], 'E-044');
+        self::assertSame('4.8.1', $composer['extra']['kariricode']['spec'], 'E-044');
     }
 
     #[Test]

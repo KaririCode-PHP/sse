@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KaririCode\Sse\Event;
 
 use KaririCode\Exception\Failure;
-use KaririCode\Sse\Exception\InvalidEventException;
+use KaririCode\Sse\Exception\InvalidEventIdException;
+use KaririCode\Sse\Exception\InvalidEventTypeException;
+use KaririCode\Sse\Exception\InvalidRetryException;
 
 /**
  * One Server-Sent Event: a payload with an optional event type, id and
@@ -17,7 +19,7 @@ use KaririCode\Sse\Exception\InvalidEventException;
  * to many emitters and to the store. failure() builds the error event that
  * ends a stream (ADR-006).
  *
- * ARFA 1.3: P1 (immutable state). Spec V4.3.3: Value Object, final
+ * ARFA 1.3: P1 (immutable state). Specification 4.8.1: Value Object, final
  * readonly, validated on construction.
  *
  * Preconditions: $id holds no CR, LF or NUL; $event holds no CR or LF;
@@ -60,15 +62,15 @@ final readonly class SseEvent
         public ?int $retry = null,
     ) {
         if ($id !== null && strpbrk($id, "\r\n\0") !== false) {
-            throw InvalidEventException::idBreaksTheStream();
+            throw InvalidEventIdException::breaksTheStream();
         }
 
         if ($event !== null && strpbrk($event, "\r\n") !== false) {
-            throw InvalidEventException::typeBreaksTheStream();
+            throw InvalidEventTypeException::breaksTheStream();
         }
 
         if ($retry !== null && $retry < 0) {
-            throw InvalidEventException::negativeRetry();
+            throw InvalidRetryException::negative();
         }
     }
 

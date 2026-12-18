@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Exception;
 
-use KaririCode\Exception\RuntimeException;
+use KaririCode\Exception\ErrorCode;
+use Throwable;
 
 /**
- * The event stream could not be written: the response had already started,
- * the client went away mid-write, or the emitter was closed. SSE has no
- * close frame, so a failed write is how the server learns that the client
- * disconnected; the emitter closes itself before throwing.
+ * The event stream cannot be written (1620–1622): output was sent before
+ * the stream started, the client went away mid-write (Runtime), or the
+ * emitter was closed. SSE has no close frame, so a failed write is how the
+ * server learns that the client disconnected.
  *
- * Preconditions: headersAlreadySent() names the file and line PHP reports,
- * a server-side location, never request data.
+ * Implemented by the final failures HeadersAlreadySentException
+ * (SSE_1620), StreamClosedException (SSE_1622), WriteFailedException
+ * (SSE_1621). Since 6.0.0 it is an interface: each failure is its own
+ * final class (ADR-007), and a catch of this name keeps working.
  *
- * Thread-safety: an exception belongs to the call that threw it.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace.
+ *
+ * Thread-safety: an interface.
  *
  * Side effects: none.
  *
@@ -24,30 +30,17 @@ use KaririCode\Exception\RuntimeException;
  *     try {
  *         $emitter->emit($event);
  *     } catch (StreamException) {
- *         return;  // the client left; stop producing events
+ *         return;  // the client left, or the stream is closed: stop producing events
  *     }
  *
- * References: KaririCode Spec V4.3.3 §8.4; WHATWG HTML §9.2.4; ADR-001;
- * ADR-003.
+ * References: KaririCode Specification 4.8.1 §8.4; ADR-003, ADR-007.
  *
- * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#sse-processing-model
+ * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
  * @api
  */
-final class StreamException extends RuntimeException
+interface StreamException extends Throwable
 {
-    public static function headersAlreadySent(string $file, int $line): self
-    {
-        return new self(SseCode::HeadersAlreadySent, sprintf('Output started at %s line %d, so the event-stream headers cannot be sent.', self::quote($file), $line));
-    }
-
-    public static function writeFailed(): self
-    {
-        return new self(SseCode::WriteFailed, 'Writing to the output stream failed; the client has probably disconnected.');
-    }
-
-    public static function closed(): self
-    {
-        return new self(SseCode::StreamClosed, 'The output stream is closed.');
-    }
+    /** The case of SseCode this failure carries; getCode() returns its value. */
+    public ErrorCode $errorCode { get; }
 }

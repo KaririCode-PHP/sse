@@ -15,7 +15,7 @@ use KaririCode\Sse\Event\SseEvent;
  * close frame. Pair an emitter with an EventStore to replay what a
  * reconnecting client missed.
  *
- * ARFA 1.3: P2 (terminal stage of the emit pipeline). Spec V4.3.3:
+ * ARFA 1.3: P2 (terminal stage of the emit pipeline). Specification 4.8.1:
  * interface without the "Interface" suffix (§16.3).
  *
  * Preconditions: emit() and ping() start the stream when start() was not

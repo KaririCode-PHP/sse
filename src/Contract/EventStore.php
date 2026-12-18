@@ -15,7 +15,7 @@ use KaririCode\Sse\Event\SseEvent;
  * server can tell "nothing missed" (an empty list) from "too far behind to
  * replay" and send the full state instead.
  *
- * ARFA 1.3: P1 (stores immutable SseEvent objects). Spec V4.3.3: interface
+ * ARFA 1.3: P1 (stores immutable SseEvent objects). Specification 4.8.1: interface
  * without the "Interface" suffix (§16.3); count() through \Countable.
  *
  * Preconditions: only events with a non-empty id can be replayed; stores

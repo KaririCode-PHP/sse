@@ -1,6 +1,6 @@
 # ADR-003 — Exception Families and the Code Block 1600–1699
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR-007 (6.0.0)
 **Date:** 2026-11-27
 
 ## Context
@@ -56,3 +56,12 @@ package, and a log line names the package and the failure.
 - KaririCode Spec V4.3.3 §8.4; errata E-047.
 - kariricode/exception ADR-001 (family bases) and ADR-002 (registry).
 - https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+
+## Amendment — 6.0.0 (2026-12-18)
+
+ADR-007 gives each code its own final class; the 5.x names of the blocks
+become interfaces. The block, the prefix and every code keep their values.
+The families follow who fixes the failure: an event the application built,
+output sent before the stream started, a write after `close()` and the
+normalizer called without `canNormalize()` are `Configuration`; a write the
+stream refused stays `Runtime`.

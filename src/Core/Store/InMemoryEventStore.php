@@ -6,7 +6,7 @@ namespace KaririCode\Sse\Core\Store;
 
 use KaririCode\Sse\Contract\EventStore;
 use KaririCode\Sse\Event\SseEvent;
-use KaririCode\Sse\Exception\InvalidConfigurationException;
+use KaririCode\Sse\Exception\InvalidCapacityException;
 
 /**
  * Keeps the last $capacity events that carry an id, in one PHP process, for
@@ -16,7 +16,7 @@ use KaririCode\Sse\Exception\InvalidConfigurationException;
  * twice. Events without an id, or with the empty id that resets the client's
  * last event id, cannot be replayed and are not stored.
  *
- * ARFA 1.3: P1 (stores immutable SseEvent objects). Spec V4.3.3: final
+ * ARFA 1.3: P1 (stores immutable SseEvent objects). Specification 4.8.1: final
  * class, bounded by a capacity checked on construction.
  *
  * Preconditions: $capacity is at least 1 (InvalidConfigurationException,
@@ -51,7 +51,7 @@ final class InMemoryEventStore implements EventStore
         private readonly int $capacity = 1000,
     ) {
         if ($capacity < 1) {
-            throw InvalidConfigurationException::capacityBelowOne();
+            throw InvalidCapacityException::belowOne();
         }
     }
 

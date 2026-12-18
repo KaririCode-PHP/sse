@@ -9,8 +9,11 @@ use KaririCode\Exception\Failure;
 use KaririCode\Sse\Core\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
 use KaririCode\Sse\Exception\InvalidConfigurationException;
+use KaririCode\Sse\Exception\InvalidRetryIntervalException;
 use KaririCode\Sse\Exception\SseCode;
+use KaririCode\Sse\Exception\StreamClosedException;
 use KaririCode\Sse\Exception\StreamException;
+use KaririCode\Sse\Exception\WriteFailedException;
 use KaririCode\Sse\Tests\Support\ScriptedStream;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -132,7 +135,7 @@ final class SseEmitterTest extends TestCase
             $this->written(),
         );
         self::assertFalse($emitter->isConnected());
-        $this->expectExceptionObject(StreamException::closed());
+        $this->expectExceptionObject(StreamClosedException::afterClose());
         $emitter->emit(SseEvent::message('late'));
     }
 
@@ -156,7 +159,7 @@ final class SseEmitterTest extends TestCase
         $emitter = new SseEmitter(output: $this->stream);
         $emitter->close();
 
-        $this->expectExceptionObject(StreamException::closed());
+        $this->expectExceptionObject(StreamClosedException::afterClose());
         $emitter->start();
     }
 
@@ -181,7 +184,7 @@ final class SseEmitterTest extends TestCase
         try {
             self::assertNull(error_get_last(), 'the broken-pipe warning is silenced');
             self::assertFalse($emitter->isConnected(), 'closed before throwing');
-            $this->expectExceptionObject(StreamException::closed());
+            $this->expectExceptionObject(StreamClosedException::afterClose());
             $emitter->emit(SseEvent::message('after failure'));
         } finally {
             fclose($readOnly);
@@ -208,7 +211,7 @@ final class SseEmitterTest extends TestCase
         $emitter = new SseEmitter(output: $stream);
 
         try {
-            $this->expectExceptionObject(StreamException::writeFailed());
+            $this->expectExceptionObject(WriteFailedException::refused());
             $emitter->start();
         } finally {
             fclose($stream);
@@ -231,7 +234,7 @@ final class SseEmitterTest extends TestCase
         fclose($this->stream);
 
         self::assertFalse($emitter->isConnected());
-        $this->expectExceptionObject(StreamException::closed());
+        $this->expectExceptionObject(StreamClosedException::afterClose());
         $emitter->ping();
     }
 
@@ -249,7 +252,7 @@ final class SseEmitterTest extends TestCase
     #[Test]
     public function theConstructorRefusesANegativeDelay(): void
     {
-        $this->expectExceptionObject(InvalidConfigurationException::negativeRetryInterval());
+        $this->expectExceptionObject(InvalidRetryIntervalException::negative());
 
         new SseEmitter(retryMilliseconds: -1, output: $this->stream);
     }
