@@ -38,7 +38,7 @@ concurrency model your server already has.
 
 ## Requirements
 
-Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^5.0 and
+Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^6.0 and
 `psr/http-message` ^2.0 (the last two are used only by `SseNormalizer`).
 
 ## Installation

@@ -14,7 +14,7 @@ EventSource) and has no event loop (ADR-001).
 
 Dependencies: `kariricode/exception` ^2.1 (family bases, code table, the
 classification of a failure),
-`kariricode/router` ^5.0 and `psr/http-message` ^2.0, both imported only by
+`kariricode/router` ^6.0 and `psr/http-message` ^2.0, both imported only by
 `Integration\SseNormalizer`.
 
 ## 2. Types
