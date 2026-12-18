@@ -1,6 +1,6 @@
 # SPEC-001 — kariricode/sse Architecture
 
-**Version:** 4.0.0 · **Spec:** KaririCode V4.3.3 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Version:** 6.0.0 · **Spec:** KaririCode 4.8.1 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
 **Date:** 2026-11-27 (first written 2026-03-03)
 
 ## 1. Scope
@@ -29,10 +29,10 @@ classification of a failure),
 | `Core\Store\InMemoryEventStore` | final class | bounded buffer of one process (ADR-005) |
 | `Integration\SseNormalizer` | final class | router `RequestNormalizer` for event-stream requests |
 | `Exception\SseCode` | enum, `ErrorCode` | codes 1600–1699, prefix SSE (ADR-003) |
-| `Exception\InvalidEventException` | final, Validation | 1600–1602 |
-| `Exception\InvalidConfigurationException` | final, Configuration | 1610–1612 |
-| `Exception\StreamException` | final, Runtime | 1620–1622 |
-| `Exception\UnsupportedRequestException` | final, Validation | 1630 |
+| `Exception\InvalidEventException` | interface | the failures 1600–1602 (ADR-007) |
+| `Exception\InvalidConfigurationException` | interface | the failures 1610–1612 |
+| `Exception\StreamException` | interface | the failures 1620–1622 |
+| `Exception\…Exception` | 10 final classes, one per code | the failures; §7 lists them |
 
 ## 3. Events and the wire format
 
@@ -67,8 +67,9 @@ ADR-001: type `error`, data the failure as one line of JSON
 only when present), and `retry` the failure's delay in milliseconds when it
 has one. A failure known before the first event belongs to the HTTP status.
 
-A refused write closes the emitter and throws `StreamException` 1621; any
-write after `close()` throws 1622, and a closed emitter cannot start again.
+A refused write closes the emitter and throws `WriteFailedException` 1621;
+any write after `close()` throws `StreamClosedException` 1622, and a closed
+emitter cannot start again.
 `isConnected()` is false before `start()` and after `close()`; otherwise it
 asks `connection_aborted()` with the SAPI output and `feof()` on a given
 stream.
@@ -92,18 +93,21 @@ the subscriptions. `normalize()` on a request it does not claim throws
 
 ## 7. Error model
 
-| Code | Family | Factory |
+One final class per code, whose private constructor fixes it, on the
+kariricode/exception base of the family of who fixes the failure (ADR-007):
+
+| Code | Family | Named constructor |
 |---|---|---|
-| 1600 | Validation | `InvalidEventException::idBreaksTheStream()` |
-| 1601 | Validation | `InvalidEventException::typeBreaksTheStream()` |
-| 1602 | Validation | `InvalidEventException::negativeRetry()` |
-| 1610 | Configuration | `InvalidConfigurationException::negativeRetryInterval()` |
-| 1611 | Configuration | `InvalidConfigurationException::capacityBelowOne()` |
-| 1612 | Configuration | `InvalidConfigurationException::outputIsNotAStream()` |
-| 1620 | Runtime | `StreamException::headersAlreadySent(string $file, int $line)` |
-| 1621 | Runtime | `StreamException::writeFailed()` |
-| 1622 | Runtime | `StreamException::closed()` |
-| 1630 | Validation | `UnsupportedRequestException::notAnEventStreamRequest()` |
+| 1600 | Configuration | `InvalidEventIdException::breaksTheStream()` |
+| 1601 | Configuration | `InvalidEventTypeException::breaksTheStream()` |
+| 1602 | Configuration | `InvalidRetryException::negative()` |
+| 1610 | Configuration | `InvalidRetryIntervalException::negative()` |
+| 1611 | Configuration | `InvalidCapacityException::belowOne()` |
+| 1612 | Configuration | `InvalidOutputException::notAStream()` |
+| 1620 | Configuration | `HeadersAlreadySentException::at(string $outputFile, int $outputLine)` |
+| 1621 | Runtime | `WriteFailedException::refused()` |
+| 1622 | Configuration | `StreamClosedException::afterClose()` |
+| 1630 | Configuration | `UnsupportedRequestException::notAnEventStreamRequest()` |
 
 Messages start with `[SSE_<code>]` and never repeat a value the client
 controls (E-047).

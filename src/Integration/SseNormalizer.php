@@ -20,7 +20,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * may subscribe with POST; it maps to "SSE" too.
  *
  * ARFA 1.3: P4 (protocol agnosticism: the router knows no SSE semantics).
- * Spec V4.3.3: final, stateless; the `object` parameters are the router's
+ * Specification 4.8.1: final, stateless; the `object` parameters are the router's
  * accepted deviation (kariricode/router ADR-002).
  *
  * Preconditions: normalize() is called for a request canNormalize()

@@ -4,51 +4,42 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Exception;
 
-use KaririCode\Exception\ValidationException;
+use KaririCode\Exception\ErrorCode;
+use Throwable;
 
 /**
- * An SseEvent field holds a character that would split the event on the
- * wire. A line break in the id or the event type ends that field early,
- * and whatever follows it would reach the client as a new field: an event
- * type it did not send, or a forged id (WHATWG HTML §9.2.6). A NUL makes
- * browsers ignore the id. The constructor of SseEvent refuses such values,
- * so no serialized frame can carry them.
+ * An event the application built would break the event stream (1600–1602):
+ * an id or a type with a line break, a negative retry delay. The
+ * application passes the event, so each is a Configuration failure.
  *
- * Preconditions: messages name the field, never its value, which may come
- * from a user (errata E-047).
+ * Implemented by the final failures InvalidEventIdException (SSE_1600),
+ * InvalidEventTypeException (SSE_1601), InvalidRetryException (SSE_1602).
+ * Since 6.0.0 it is an interface: each failure is its own final class
+ * (ADR-007), and a catch of this name keeps working.
  *
- * Thread-safety: an exception belongs to the call that threw it.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace.
+ *
+ * Thread-safety: an interface.
  *
  * Side effects: none.
  *
  * Example:
  *
  *     try {
- *         $event = SseEvent::named($type, $payload);
- *     } catch (InvalidEventException) {
- *         $event = SseEvent::message($payload);
+ *         $event = new SseEvent(data: $text, id: $id);
+ *     } catch (InvalidEventException $e) {
+ *         $log->error($e->getMessage(), ['code' => $e->errorCode->value]);
  *     }
  *
- * References: KaririCode Spec V4.3.3 §8.4 and §20.1; ADR-002; ADR-003.
+ * References: KaririCode Specification 4.8.1 §8.4; ADR-003, ADR-007.
  *
- * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
+ * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
  * @api
  */
-final class InvalidEventException extends ValidationException
+interface InvalidEventException extends Throwable
 {
-    public static function idBreaksTheStream(): self
-    {
-        return new self(SseCode::InvalidEventId, 'The event id contains a line break or a NUL character.');
-    }
-
-    public static function typeBreaksTheStream(): self
-    {
-        return new self(SseCode::InvalidEventType, 'The event type contains a line break.');
-    }
-
-    public static function negativeRetry(): self
-    {
-        return new self(SseCode::InvalidRetry, 'The retry delay must be zero or more milliseconds.');
-    }
+    /** The case of SseCode this failure carries; getCode() returns its value. */
+    public ErrorCode $errorCode { get; }
 }

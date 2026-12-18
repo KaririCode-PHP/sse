@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Server-Sent Events: immutable events, a wire format no field value can split, and Last-Event-ID replay.
 
@@ -25,6 +26,7 @@ concurrency model your server already has.
 - [Router integration](#router-integration)
 - [Limits](#limits)
 - [Errors](#errors)
+- [Upgrading from 5.x](#upgrading-from-5x)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -71,7 +73,7 @@ $emitter->close();
 
 `ping()` writes a comment (`: ping`) that keeps idle proxies from closing
 the connection. A failed write means the client left: the emitter closes
-itself and throws `StreamException` (`[SSE_1621]`).
+itself and throws `WriteFailedException` (`[SSE_1621]`), a `StreamException`.
 
 A failure after the stream started ends it with an error event (ADR-006).
 `fail()` sends the failure as one line of JSON and closes the stream; when
@@ -119,7 +121,7 @@ $emitter = new SseEmitter(output: $stream);
 A client ends a line at CR LF, LF and CR, so the serializer splits data at
 all three: a value cannot smuggle a field such as `event:` into the frame.
 An id or event type with a line break is refused when the event is built
-(`InvalidEventException`, 1600–1602), and the message never repeats the
+(an `InvalidEventException`, 1600–1602), and the message never repeats the
 value.
 
 ```php
@@ -189,26 +191,48 @@ count, so ordinary page requests stay with the HTTP normalizer.
 
 ## Errors
 
-| Code | Exception (family) | When |
-|---|---|---|
-| 1600–1602 | `InvalidEventException` (Validation) | id, event type or retry would break the stream |
-| 1610–1612 | `InvalidConfigurationException` (Configuration) | negative emitter delay, store capacity below 1, output not a stream |
-| 1620 | `StreamException` (Runtime) | output started before `start()` |
-| 1621 | `StreamException` (Runtime) | a write failed: the client left |
-| 1622 | `StreamException` (Runtime) | write after `close()` |
-| 1630 | `UnsupportedRequestException` (Validation) | `normalize()` on a request it does not claim |
-
 Codes come from block 1600–1699 of the
 [ecosystem registry](https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md);
-messages start with `[SSE_<code>]`.
+messages start with `[SSE_<code>]` and never repeat a value the request or
+the application gave. Each failure is a final class whose private
+constructor fixes its code, and each named constructor states one rule. Its
+family says who fixes it: what the application built or set is
+`Configuration`, a write the stream refused is `Runtime`.
+`InvalidEventException`, `InvalidConfigurationException` and
+`StreamException` are the interfaces of their blocks
+([ADR-007](docs/adr/ADR-007-one-class-per-failure.md)).
+
+| Code | Exception | Family | Named constructors |
+|---|---|---|---|
+| SSE_1600 | `InvalidEventIdException` (`InvalidEventException`) | Configuration | `breaksTheStream()` |
+| SSE_1601 | `InvalidEventTypeException` (`InvalidEventException`) | Configuration | `breaksTheStream()` |
+| SSE_1602 | `InvalidRetryException` (`InvalidEventException`) | Configuration | `negative()` |
+| SSE_1610 | `InvalidRetryIntervalException` (`InvalidConfigurationException`) | Configuration | `negative()` |
+| SSE_1611 | `InvalidCapacityException` (`InvalidConfigurationException`) | Configuration | `belowOne()` |
+| SSE_1612 | `InvalidOutputException` (`InvalidConfigurationException`) | Configuration | `notAStream()` |
+| SSE_1620 | `HeadersAlreadySentException` (`StreamException`) | Configuration | `at()` |
+| SSE_1621 | `WriteFailedException` (`StreamException`) | Runtime | `refused()` |
+| SSE_1622 | `StreamClosedException` (`StreamException`) | Configuration | `afterClose()` |
+| SSE_1630 | `UnsupportedRequestException` | Configuration | `notAnEventStreamRequest()` |
+
+## Upgrading from 5.x
+
+6.0.0 gives each code its own final class
+([ADR-007](docs/adr/ADR-007-one-class-per-failure.md)). `InvalidEventException`,
+`InvalidConfigurationException` and `StreamException` become interfaces, so a
+`catch` of them keeps working; their static factories are gone, and the table
+above maps each code to its class, such as `StreamException::writeFailed()` to
+`WriteFailedException::refused()`. The messages stay. The families change for
+1600–1602, 1620, 1622 and 1630, now `Configuration`: an edge answers them with
+a 500 instead of a 4xx, or as a failure not worth retrying.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | SSE 1600–1699 |
@@ -218,7 +242,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 12 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). Message texts, performance and cache or serialized formats are not part of the promise.
+The 21 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -245,6 +269,8 @@ composer sbom       # CycloneDX 1.5 SBOM
 | [ADR-004](docs/adr/ADR-004-toolchain-through-kcode.md) | quality gates through kcode |
 | [ADR-005](docs/adr/ADR-005-replay-semantics.md) | replay tells "nothing missed" from "too far behind" |
 | [ADR-006](docs/adr/ADR-006-failures-as-an-error-event.md) | a failure ends the stream with an error event |
+| [ADR-007](docs/adr/ADR-007-one-class-per-failure.md) | one class per failure |
+| [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | measured gates |
 | [SECURITY](SECURITY.md) | reporting and threat model |

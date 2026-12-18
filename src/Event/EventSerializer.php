@@ -12,7 +12,7 @@ namespace KaririCode\Sse\Event;
  * such as `event:` the server never meant to send.
  *
  * ARFA 1.3: P2 (a pure stage of the emit pipeline: event in, frame out).
- * Spec V4.3.3: stateless service, final.
+ * Specification 4.8.1: stateless service, final.
  *
  * Preconditions: the event was validated by its constructor, so id and
  * event type hold no line break (ADR-002).

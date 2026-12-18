@@ -33,7 +33,7 @@ use KaririCode\Exception\ErrorCode;
  *         assert($e->errorCode === SseCode::InvalidEventId && $e->getCode() === 1600);
  *     }
  *
- * References: KaririCode Spec V4.3.3 §8.4; kariricode/exception ErrorCode
+ * References: KaririCode Specification 4.8.1 §8.4; kariricode/exception ErrorCode
  * and CODE-BLOCKS.md; ADR-003.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md

@@ -6,6 +6,36 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [6.0.0] — 2026-12-18
+
+Conformance with KaririCode Specification 4.8.1: one final class per
+failure, one named constructor per rule, and a family that says who fixes
+the failure (ADR-007).
+
+### Changed
+
+- **Breaking:** each `SseCode` case has its own final class, whose private
+  constructor fixes the code: ten classes, such as
+  `InvalidEventIdException::breaksTheStream()` and
+  `WriteFailedException::refused()`. `InvalidEventException`,
+  `InvalidConfigurationException` and `StreamException` become the
+  interfaces of their blocks, so a `catch` of them keeps working; their
+  static factories are gone, and the README maps each code to its class. The
+  messages stay.
+- **Breaking:** an event the application built (1600–1602), output sent
+  before the stream started (1620), a write after `close()` (1622) and the
+  normalizer called without `canNormalize()` (1630) are `Configuration`; a
+  write the stream refused (1621) stays `Runtime` (E-075, E-076).
+- `HeadersAlreadySentException` keeps where output started in `$outputFile`
+  and `$outputLine`.
+- Tests carry `#[Test]` and no `test` prefix (§19.8); `ExceptionShapeTest`,
+  `TestNamesTest` and `NamedConstructorsTest` check §8.4, §19.8 and the code,
+  family, message and data of every named constructor.
+
+### Added
+
+- Devkit 1.9.0 in CI, pinned by its SHA-256.
+
 ## [5.0.0] — 2026-12-17
 
 The folders of `src/` follow the project structure of the KaririCode

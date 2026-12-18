@@ -4,45 +4,42 @@ declare(strict_types=1);
 
 namespace KaririCode\Sse\Exception;
 
-use KaririCode\Exception\ConfigurationException;
+use KaririCode\Exception\ErrorCode;
+use Throwable;
 
 /**
- * The emitter or the event store was built with a value it cannot work
- * with: a negative reconnection delay, a store that could hold no event,
- * or an output that is not an open stream. These are wiring errors, found
- * when the object is built rather than on the first event.
+ * A setting of the emitter or of the event store is refused (1610–1612): a
+ * negative retry interval, a store of no event, an output that is not a
+ * stream.
  *
- * Preconditions: none; messages name the argument, not its value.
+ * Implemented by the final failures InvalidCapacityException (SSE_1611),
+ * InvalidOutputException (SSE_1612), InvalidRetryIntervalException
+ * (SSE_1610). Since 6.0.0 it is an interface: each failure is its own
+ * final class (ADR-007), and a catch of this name keeps working.
  *
- * Thread-safety: an exception belongs to the call that threw it.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace.
+ *
+ * Thread-safety: an interface.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     $emitter = new SseEmitter(retryMilliseconds: 5000);  // fine
- *     new InMemoryEventStore(capacity: 0);                  // throws, 1611
+ *     try {
+ *         $store = new InMemoryEventStore(capacity: $capacity);
+ *     } catch (InvalidConfigurationException $e) {
+ *         $log->critical($e->getMessage());
+ *     }
  *
- * References: KaririCode Spec V4.3.3 §8.4; ADR-003.
+ * References: KaririCode Specification 4.8.1 §8.4; ADR-003, ADR-007.
  *
- * @see https://html.spec.whatwg.org/multipage/server-sent-events.html#concept-event-stream-reconnection-time
+ * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
  * @api
  */
-final class InvalidConfigurationException extends ConfigurationException
+interface InvalidConfigurationException extends Throwable
 {
-    public static function negativeRetryInterval(): self
-    {
-        return new self(SseCode::InvalidRetryInterval, 'The emitter reconnection delay must be zero or more milliseconds.');
-    }
-
-    public static function capacityBelowOne(): self
-    {
-        return new self(SseCode::InvalidCapacity, 'The event store capacity must be at least 1.');
-    }
-
-    public static function outputIsNotAStream(): self
-    {
-        return new self(SseCode::InvalidOutput, 'The emitter output must be an open stream resource.');
-    }
+    /** The case of SseCode this failure carries; getCode() returns its value. */
+    public ErrorCode $errorCode { get; }
 }
