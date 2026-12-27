@@ -6,6 +6,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Adopt signed and attested KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule, preserving the ceiling of 15 and all other locked tools.
+
 ## [6.0.1] — 2026-12-18
 
 ### Changed
