@@ -310,6 +310,35 @@ final class SseEmitterTest extends TestCase
         self::assertSame([0, true, "retry: 3000\n\ndata: hello\n\n", 2, false], $seen);
     }
 
+    /** A flush of an empty buffer that compresses would write the header and the end of a gzip stream. */
+    #[Test]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function anEmptyBufferEndsWithoutAFlushAndAFilledOneWithIt(): void
+    {
+        $ended = [];
+
+        $this->withoutPhpUnitsBuffers(static function () use (&$ended): void {
+            $handler = static function (string $text, int $phase) use (&$ended): string {
+                $ended[] = [$text, ($phase & PHP_OUTPUT_HANDLER_CLEAN) !== 0];
+
+                return '';
+            };
+            ob_start($handler);
+            echo 'earlier output';
+            ob_start($handler);
+            ScriptedStream::replaceTheOutput();
+
+            try {
+                (new SseEmitter())->start();
+            } finally {
+                ScriptedStream::giveTheOutputBack();
+            }
+        });
+
+        self::assertSame([['', true], ['earlier output', false]], $ended);
+    }
+
     #[Test]
     #[Group('fail-closed')]
     #[RunInSeparateProcess]

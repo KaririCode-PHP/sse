@@ -29,8 +29,9 @@ final class SapiOutputTest extends TestCase
     {
         $this->signals = sys_get_temp_dir() . '/sse-' . bin2hex(random_bytes(6));
         self::assertTrue(mkdir($this->signals));
-        // Port 0: the server takes a free port and names it in its first lines.
-        $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:0', self::SCRIPT], [['null'], ['null'], ['pipe', 'w']], $pipes, null, ['SSE_SIGNALS' => $this->signals] + getenv());
+        // Port 0: the server takes a free port and names it in its first lines. It
+        // compresses the output for a client that takes gzip, as a php.ini can ask.
+        $server = proc_open([PHP_BINARY, '-d', 'zlib.output_compression=1', '-S', '127.0.0.1:0', self::SCRIPT], [['null'], ['null'], ['pipe', 'w']], $pipes, null, ['SSE_SIGNALS' => $this->signals] + getenv());
         self::assertIsResource($server);
         $this->server = $server;
 
@@ -76,6 +77,17 @@ final class SapiOutputTest extends TestCase
     }
 
     #[Test]
+    public function aBufferThatCompressesDoesNotChangeTheStream(): void
+    {
+        $client = $this->request('/events', "Accept-Encoding: gzip\r\n");
+        [$head, $body] = explode("\r\n\r\n", $this->readUntil($client, "data: first\n\n"), 2);
+        fclose($client);
+
+        self::assertStringNotContainsStringIgnoringCase('content-encoding', $head);
+        self::assertSame("retry: 500\n\ndata: first\n\n", $body);
+    }
+
+    #[Test]
     public function theEmitterSeesThatTheClientLeft(): void
     {
         $client = $this->request('/until-the-client-leaves');
@@ -90,12 +102,12 @@ final class SapiOutputTest extends TestCase
     }
 
     /** @return resource */
-    private function request(string $path): mixed
+    private function request(string $path, string $header = ''): mixed
     {
         $client = stream_socket_client('tcp://' . $this->address, timeout: 5);
         self::assertIsResource($client);
         stream_set_timeout($client, 5);
-        fwrite($client, "GET {$path} HTTP/1.1\r\nHost: {$this->address}\r\nAccept: text/event-stream\r\n\r\n");
+        fwrite($client, "GET {$path} HTTP/1.1\r\nHost: {$this->address}\r\nAccept: text/event-stream\r\n{$header}\r\n");
 
         return $client;
     }

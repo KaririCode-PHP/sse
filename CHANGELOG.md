@@ -27,6 +27,12 @@ follows [Semantic Versioning](https://semver.org/).
   record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
   KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
+### Fixed
+
+- `SseEmitter` works under a web server with `zlib.output_compression` on, and after
+  `ob_start('ob_gzhandler')`. The response said that it was gzip while the events
+  were not, so a browser that takes gzip received none of them.
+
 ### Documentation
 
 - The README opens with what the library is for, its use cases and its feature

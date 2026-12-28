@@ -229,11 +229,16 @@ final class SseEmitter implements Emitter
         return self::isOpenStream($stream) ? $stream : throw WriteFailedException::refused();
     }
 
-    /** Flushes and removes the output buffers; one that refuses removal ends the loop. */
+    /**
+     * Flushes and removes the output buffers; one that refuses removal ends
+     * the loop. An empty one goes without a flush: a buffer that compresses
+     * (zlib.output_compression, ob_gzhandler) would announce gzip and end it,
+     * and a browser could not read the events that follow.
+     */
     private static function endOutputBuffers(): void
     {
         while (ob_get_level() > 0) {
-            if (!self::quietly(static fn(): bool => ob_end_flush())) {
+            if (!self::quietly(static fn(): bool => ob_get_length() === 0 ? ob_end_clean() : ob_end_flush())) {
                 return;
             }
         }

@@ -26,7 +26,9 @@ if ($_SERVER['REQUEST_URI'] === '/until-the-client-leaves') {
         $emitter->ping();
     }
 
-    file_put_contents($signals . '/seen', $emitter->isConnected() ? 'still connected' : 'the client left');
+    // The test reads the file as soon as it is there, so it gets its name when it is written.
+    file_put_contents($signals . '/answer', $emitter->isConnected() ? 'still connected' : 'the client left');
+    rename($signals . '/answer', $signals . '/seen');
 
     return;
 }
