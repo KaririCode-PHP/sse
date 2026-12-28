@@ -26,6 +26,8 @@ final class ScriptedStream
 
     private static bool $acceptsNothing = false;
 
+    private static bool $opens = true;
+
     /**
      * @return resource
      */
@@ -45,9 +47,28 @@ final class ScriptedStream
         return is_resource($stream) ? $stream : throw new \LogicException('the wrapper did not open');
     }
 
+    /**
+     * Makes php://output such a stream until giveTheOutputBack(). Other php://
+     * streams do not open meanwhile, so only a test with a process of its own calls it.
+     */
+    public static function replaceTheOutput(bool $opens = true): void
+    {
+        self::$written = '';
+        self::$flushes = 0;
+        self::$opens = $opens;
+        stream_wrapper_unregister('php');
+        stream_wrapper_register('php', self::class);
+    }
+
+    public static function giveTheOutputBack(): void
+    {
+        stream_wrapper_restore('php');
+        self::$opens = true;
+    }
+
     public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
     {
-        return true;
+        return self::$opens;
     }
 
     public function stream_write(string $data): int

@@ -22,7 +22,7 @@ The fail-closed suite sends hostile values and broken streams and expects a refu
 - **Wire format.** No value may reach the stream with a line break outside a `data:` or comment line (ADR-002). A new field gets a test with CR, LF and CR LF.
 - **Complexity.** Cyclomatic ≤ 10, cognitive ≤ 15, nesting ≤ 3, parameters ≤ 4 (§13). `tools/complexity-baseline.json` lists accepted breaches with their reasons; it may only shrink.
 - **Exceptions.** A failure is a final class on the kariricode/exception base of the family of who fixes it, one per `SseCode` case; its private constructor fixes the code and each named constructor states one rule, taking no text from its caller (ADR-003, ADR-007). Messages never repeat a value the client controls. A new code takes the next free number in its range.
-- **Tests.** Every bug fix ships with a test that fails without it. Test methods carry `#[Test]` and no `test` prefix (§19.8). `tests/Support/ScriptedStream` scripts partial writes, refused writes and flushes.
+- **Tests.** Every bug fix ships with a test that fails without it. Test methods carry `#[Test]` and no `test` prefix (§19.8). `tests/Support/ScriptedStream` scripts partial writes, refused writes and flushes, also for `php://output`. `tests/Integration/SapiOutputTest` runs `tests/Support/sapi-stream.php` under PHP's built-in web server.
 
 ## Decisions and releases
 

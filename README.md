@@ -290,7 +290,7 @@ count, so ordinary page requests stay with the HTTP normalizer.
 - `InMemoryEventStore` does not survive the request under php-fpm, so a client that reconnects always gets `null` from `since()`: use a shared store there ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
 - A closed emitter cannot start again ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 - Replay covers only events with a non-empty id still held by the store: for an id the store no longer holds, `since()` returns `null` and the client must resynchronise ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
-- The web SAPI path (headers, output buffers, `connection_aborted()`) is not covered by the unit suite ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
+- The web server path (headers, output buffers, a client that leaves) is tested under PHP's built-in web server only. Under php-fpm or Apache, the server or a proxy in front can still hold events back in a buffer of its own: test the stream there ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 
 ## Errors
 
