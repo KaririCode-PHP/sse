@@ -10,6 +10,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 - Adopt signed and attested KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule, preserving the ceiling of 15 and all other locked tools.
 
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101). It states that a stream passed to
+  `SseEmitter` must be in blocking mode, and the required version of
+  `kariricode/exception` is the one of `composer.json`.
+
 ## [6.0.2] — 2026-12-20
 
 ### Documentation
