@@ -1,6 +1,6 @@
 # SPEC-001 — kariricode/sse Architecture
 
-**Version:** 6.x · **Spec:** KaririCode 4.8.1 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Version:** 6.x · **Spec:** KaririCode 4.11.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
 **Date:** 2026-11-27 (first written 2026-03-03)
 
 ## 1. Scope
@@ -12,7 +12,7 @@ request normalizer that lets kariricode/router route event-stream
 subscriptions. It does not read event streams (that is the browser's
 EventSource) and has no event loop (ADR-001).
 
-Dependencies: `kariricode/exception` ^2.1 (family bases, code table, the
+Dependencies: `kariricode/exception` ^3.0 (family bases, code table, the
 classification of a failure),
 `kariricode/router` ^6.0 and `psr/http-message` ^2.0, both imported only by
 `Integration\SseNormalizer`.
