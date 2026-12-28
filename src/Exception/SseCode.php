@@ -27,11 +27,18 @@ use KaririCode\Exception\ErrorCode;
  *
  * Example:
  *
- *     try {
- *         new SseEvent('payload', id: "42\nevent: admin");
- *     } catch (InvalidEventException $e) {
- *         assert($e->errorCode === SseCode::InvalidEventId && $e->getCode() === 1600);
- *     }
+ * ```php
+ * use KaririCode\Sse\Event\SseEvent;
+ * use KaririCode\Sse\Exception\InvalidEventException;
+ * use KaririCode\Sse\Exception\SseCode;
+ *
+ * try {
+ *     new SseEvent('payload', id: "42\nevent: admin");
+ * } catch (InvalidEventException $refused) {
+ *     assert($refused->errorCode === SseCode::InvalidEventId && $refused->getCode() === 1600);
+ * }
+ * assert(isset($refused) && SseCode::prefix() === 'SSE');
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; kariricode/exception ErrorCode
  * and CODE-BLOCKS.md; ADR-003.

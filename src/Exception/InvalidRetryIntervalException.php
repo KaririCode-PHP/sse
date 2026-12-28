@@ -25,7 +25,17 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new SseEmitter(retryInterval: -1);   // InvalidRetryIntervalException SSE_1610
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Exception\InvalidRetryIntervalException;
+ *
+ * try {
+ *     new SseEmitter(retryMilliseconds: -1);
+ * } catch (InvalidRetryIntervalException $refused) {
+ *     assert($refused->getCode() === 1610);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

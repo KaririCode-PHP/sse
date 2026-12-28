@@ -41,12 +41,21 @@ use KaririCode\Sse\Exception\WriteFailedException;
  *
  * Example:
  *
- *     $emitter = new SseEmitter(retryMilliseconds: 5000);
- *     $emitter->start();
- *     while ($emitter->isConnected()) {
- *         $emitter->emit(SseEvent::named('tick', (string) time()));
- *         sleep(1);
- *     }
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $wire = fopen('php://memory', 'w+');   // in a controller, leave the output out: the SAPI output is used
+ * assert($wire !== false);
+ *
+ * $emitter = new SseEmitter(output: $wire);
+ * $emitter->start();
+ * $emitter->emit(SseEvent::named('price', '{"sku":"A-1","cents":990}')->withId('42'));
+ * $emitter->ping();
+ *
+ * assert($emitter->isConnected());
+ * assert(str_contains((string) stream_get_contents($wire, offset: 0), "event: price\n"));
+ * ```
  *
  * References: WHATWG HTML §9.2; RFC 9110 §8.3 (Content-Type); ADR-001,
  * ADR-006; KaririCode Specification ADR-001 (decision 5).

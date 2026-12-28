@@ -29,10 +29,22 @@ use KaririCode\Sse\Event\SseEvent;
  *
  * Example:
  *
- *     $emitter->start();
- *     while ($emitter->isConnected()) {
- *         $emitter->emit(SseEvent::message($feed->next()));
- *     }
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $wire = fopen('php://memory', 'w+');
+ * assert($wire !== false);
+ *
+ * $emitter = new SseEmitter(retryMilliseconds: 5000, output: $wire);
+ * $emitter->start();
+ * foreach (['3 new orders', '4 new orders'] as $text) {
+ *     $emitter->emit(SseEvent::message($text));
+ * }
+ * $emitter->close();
+ *
+ * assert(stream_get_contents($wire, offset: 0) === "retry: 5000\n\ndata: 3 new orders\n\ndata: 4 new orders\n\n");
+ * ```
  *
  * References: WHATWG HTML §9.2; ADR-001.
  *

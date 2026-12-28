@@ -26,11 +26,20 @@ use Throwable;
  *
  * Example:
  *
- *     try {
- *         $store = new InMemoryEventStore(capacity: $capacity);
- *     } catch (InvalidConfigurationException $e) {
- *         $log->critical($e->getMessage());
- *     }
+ * ```php
+ * use KaririCode\Sse\Core\Store\InMemoryEventStore;
+ * use KaririCode\Sse\Exception\InvalidConfigurationException;
+ * use KaririCode\Sse\Exception\SseCode;
+ *
+ * $settings = ['capacity' => 0];   // read from the environment, for instance
+ *
+ * try {
+ *     $store = new InMemoryEventStore($settings['capacity']);
+ * } catch (InvalidConfigurationException $refused) {
+ *     assert($refused->errorCode === SseCode::InvalidCapacity);   // stop the boot and fix the setting
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-003, ADR-007.
  *

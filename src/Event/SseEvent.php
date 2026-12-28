@@ -32,13 +32,14 @@ use KaririCode\Sse\Exception\InvalidRetryException;
  *
  * Example:
  *
- *     $event = SseEvent::named('sensor.update', json_encode($reading, JSON_THROW_ON_ERROR))
- *         ->withId((string) $sequence)
- *         ->withRetry(5000);
+ * ```php
+ * use KaririCode\Sse\Event\SseEvent;
  *
- *     SseEvent::failure(Failure::of($exception));
- *     // event: error
- *     // data: {"code":"NOT_FOUND","message":"The requested resource does not exist."}
+ * $event = SseEvent::named('sensor.update', '{"celsius":21.5}')->withId('7')->withRetry(5000);
+ *
+ * assert($event->event === 'sensor.update' && $event->id === '7' && $event->retry === 5000);
+ * assert(SseEvent::message('hello')->event === null);   // the browser's default "message" event
+ * ```
  *
  * References: WHATWG HTML §9.2.6 (event stream interpretation); ADR-002,
  * ADR-006; KaririCode Specification ADR-001 (decision 5).

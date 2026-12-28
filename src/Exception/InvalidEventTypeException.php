@@ -25,7 +25,17 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new SseEvent(data: 'x', event: "tick\r");   // InvalidEventTypeException SSE_1601
+ * ```php
+ * use KaririCode\Sse\Event\SseEvent;
+ * use KaririCode\Sse\Exception\InvalidEventTypeException;
+ *
+ * try {
+ *     new SseEvent(data: 'x', event: "tick\r");
+ * } catch (InvalidEventTypeException $refused) {
+ *     assert($refused->getCode() === 1601);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

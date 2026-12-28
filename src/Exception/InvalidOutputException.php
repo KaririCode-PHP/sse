@@ -25,7 +25,17 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new SseEmitter(output: 'php://output');   // a string, not a resource: InvalidOutputException SSE_1612
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Exception\InvalidOutputException;
+ *
+ * try {
+ *     new SseEmitter(output: 'php://output');   // a string, not an open stream
+ * } catch (InvalidOutputException $refused) {
+ *     assert($refused->getCode() === 1612);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

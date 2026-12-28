@@ -30,11 +30,19 @@ use KaririCode\Sse\Exception\InvalidCapacityException;
  *
  * Example:
  *
- *     $store = new InMemoryEventStore(capacity: 500);
- *     $store->append(SseEvent::message('a')->withId('1'));
- *     $store->append(SseEvent::message('b')->withId('2'));
- *     $store->since('1');    // [the event with id 2]
- *     $store->since('0');    // null: too old or unknown
+ * ```php
+ * use KaririCode\Sse\Core\Store\InMemoryEventStore;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $store = new InMemoryEventStore(capacity: 500);
+ * $store->append(SseEvent::message('a')->withId('1'));
+ * $store->append(SseEvent::message('b')->withId('2'));
+ *
+ * assert(count($store) === 2);
+ * assert($store->since('1')[0]->data === 'b');
+ * assert($store->since('2') === []);     // nothing missed
+ * assert($store->since('0') === null);   // too old, or never stored
+ * ```
  *
  * References: WHATWG HTML §9.2.4; ADR-005.
  *

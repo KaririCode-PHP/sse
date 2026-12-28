@@ -27,11 +27,25 @@ use Throwable;
  *
  * Example:
  *
- *     try {
- *         $emitter->emit($event);
- *     } catch (StreamException) {
- *         return;  // the client left, or the stream is closed: stop producing events
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Event\SseEvent;
+ * use KaririCode\Sse\Exception\SseCode;
+ * use KaririCode\Sse\Exception\StreamException;
+ *
+ * $emitter = new SseEmitter(output: fopen('php://memory', 'r'));   // a client that no longer takes data
+ *
+ * $sent = 0;
+ * try {
+ *     $emitter->start();
+ *     while (true) {
+ *         $emitter->emit(SseEvent::message('tick'));
+ *         ++$sent;
  *     }
+ * } catch (StreamException $ended) {
+ *     assert($sent === 0 && $ended->errorCode === SseCode::WriteFailed);   // stop producing events
+ * }
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-003, ADR-007.
  *

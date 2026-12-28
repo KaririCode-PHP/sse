@@ -26,7 +26,17 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     (new SseNormalizer())->normalize($jsonRequest);   // UnsupportedRequestException SSE_1630
+ * ```php
+ * use KaririCode\Sse\Exception\UnsupportedRequestException;
+ * use KaririCode\Sse\Integration\SseNormalizer;
+ *
+ * try {
+ *     (new SseNormalizer())->normalize(new stdClass());   // canNormalize() answers false for it
+ * } catch (UnsupportedRequestException $refused) {
+ *     assert($refused->getCode() === 1630);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

@@ -33,13 +33,16 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * Example:
  *
- *     $routes->route([SseNormalizer::METHOD], '/events/{topic}', $subscribe);
+ * ```php
+ * // illustrative: $request is the PSR-7 server request of your HTTP library, and $routes your router
+ * use KaririCode\Sse\Integration\SseNormalizer;
  *
- *     $normalizer = new SseNormalizer();
- *     if ($normalizer->canNormalize($request)) {
- *         $normalized = $normalizer->normalize($request);
- *         $result = $routes->match($normalized->method, $normalized->uri);
- *     }
+ * $normalizer = new SseNormalizer();
+ * if ($normalizer->canNormalize($request)) {
+ *     $subscription = $normalizer->normalize($request);
+ *     $match = $routes->match($subscription->method, $subscription->uri);   // a route registered for "SSE"
+ * }
+ * ```
  *
  * References: kariricode/router RequestNormalizer; RFC 9110 §12.4.2
  * (quality values) and §12.5.1 (Accept); WHATWG HTML §9.2.2; ADR-001.
