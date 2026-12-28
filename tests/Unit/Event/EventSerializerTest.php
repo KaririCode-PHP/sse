@@ -8,6 +8,7 @@ use KaririCode\Sse\Event\EventSerializer;
 use KaririCode\Sse\Event\SseEvent;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -38,6 +39,27 @@ final class EventSerializerTest extends TestCase
     public function serializesTheWireFormat(SseEvent $event, string $frame): void
     {
         self::assertSame($frame, (new EventSerializer())->serialize($event));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function hostileTexts(): iterable
+    {
+        yield 'line feed' => ["ok\nevent: admin"];
+        yield 'carriage return' => ["ok\rid: 7"];
+        yield 'crlf' => ["ok\r\nretry: 1"];
+        yield 'an empty line, which would end the event' => ["ok\n\nevent: admin\ndata: forged"];
+        yield 'mixed' => ["\r\r\n\nevent: admin\n\r"];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('hostileTexts')]
+    public function aLineBreakInDataOrACommentCannotForgeAFieldOrAnEvent(string $text): void
+    {
+        $serializer = new EventSerializer();
+
+        self::assertMatchesRegularExpression('/\A(?:data: [^\r\n]*\n)+\n\z/', $serializer->serialize(SseEvent::message($text)));
+        self::assertMatchesRegularExpression('/\A(?:: [^\r\n]*\n)+\n\z/', $serializer->comment($text));
     }
 
     #[Test]

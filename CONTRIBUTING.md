@@ -6,9 +6,11 @@
 composer install     # from composer.lock: kariricode/exception, router, contract, psr/http-message
 kcode init           # install the toolchain pinned in devkit.php into .kcode/
 composer check       # cs-check, phpstan (max), psalm (1), complexity, the suites, mutation
-composer security    # audit of the runtime and the toolchain, secret scan
+composer security    # audit of the runtime and the toolchain, secret scan, fail-closed tests
 composer sbom        # CycloneDX 1.5 SBOM
 ```
+
+The fail-closed suite sends hostile values and broken streams and expects a refusal; run it alone with `kcode test --group=fail-closed`.
 
 [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs (ADR-004). Install once the release that `.github/workflows/ci.yml` pins by version and SHA-256. Mutation testing needs pcov or Xdebug.
 

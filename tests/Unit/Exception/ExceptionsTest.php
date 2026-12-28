@@ -15,6 +15,7 @@ use KaririCode\Sse\Exception\StreamClosedException;
 use KaririCode\Sse\Exception\StreamException;
 use KaririCode\Sse\Exception\WriteFailedException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -48,6 +49,7 @@ final class ExceptionsTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aFileNameWithControlsCannotForgeALogLine(): void
     {
         $message = HeadersAlreadySentException::at("/app/x.php\n[SSE_1600] forged", 3)->getMessage();

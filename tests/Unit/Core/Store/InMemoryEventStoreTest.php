@@ -9,6 +9,7 @@ use KaririCode\Sse\Event\SseEvent;
 use KaririCode\Sse\Exception\InvalidConfigurationException;
 use KaririCode\Sse\Exception\SseCode;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -38,6 +39,7 @@ final class InMemoryEventStoreTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anUnknownIdIsNullNotAnEmptyList(): void
     {
         $store = self::storeWith(['1', '2']);

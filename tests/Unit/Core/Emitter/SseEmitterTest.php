@@ -16,6 +16,7 @@ use KaririCode\Sse\Exception\StreamException;
 use KaririCode\Sse\Exception\WriteFailedException;
 use KaririCode\Sse\Tests\Support\ScriptedStream;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -75,6 +76,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aCarriageReturnInTheDataCannotForgeAField(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -99,6 +101,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function nothingIsWrittenAfterClose(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -154,6 +157,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aClosedEmitterCannotStartAgain(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -164,6 +168,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRefusedWriteClosesTheEmitterWithoutAWarning(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'sse-');
@@ -205,6 +210,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aStreamThatAcceptsNothingFailsTheWrite(): void
     {
         $stream = ScriptedStream::open(acceptsNothing: true);
@@ -227,6 +233,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aStreamClosedByItsOwnerEndsTheConnection(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
