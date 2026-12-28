@@ -31,7 +31,9 @@ use KaririCode\Sse\Exception\WriteFailedException;
  *
  * Preconditions: with the SAPI output, nothing may have been sent before
  * start(); a long-running stream also needs set_time_limit() and, for
- * connection_aborted() to see the client leave, ignore_user_abort(true).
+ * connection_aborted() to see the client leave, ignore_user_abort(true). A
+ * given stream must be writable and in blocking mode: a write that a full
+ * buffer refuses is taken for a client that left.
  *
  * Thread-safety: one emitter per client connection, used from the fiber
  * that serves it.

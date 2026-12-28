@@ -85,9 +85,9 @@ sets the CORS policy, and limits the open connections.
   carries the code, the message and the delay of a `kariricode/exception`
   failure. [ADR-006](docs/adr/ADR-006-failures-as-an-error-event.md)
 - **Replay.** The store tells "nothing missed" from "too far behind", so you know
-  when to send the full state. The included store keeps the last events in one
-  process; several processes need a store of yours behind the `EventStore`
-  contract. [Replay after reconnection](#replay-after-reconnection)
+  when to send the full state. The included store keeps the last events in the
+  memory of one long-running process; php-fpm, or several processes, need a store
+  of yours behind the `EventStore` contract. [Replay after reconnection](#replay-after-reconnection)
 - **Router.** With `kariricode/router`, a PSR-7 request that accepts
   `text/event-stream` matches the routes of a method named `SSE`.
   [Router integration](#router-integration)
@@ -287,6 +287,7 @@ count, so ordinary page requests stay with the HTTP normalizer.
 - A stream you pass must be in blocking mode. On a non-blocking stream, a client that reads slowly fills the buffer, and the emitter takes the refused write for a client that left: it closes and throws `WriteFailedException`.
 - The package does not check who subscribes, and `since()` does not check whose events it returns: decide both before you start the emitter ([SECURITY.md](SECURITY.md#threat-model)).
 - It writes event streams; it does not read them, which is the browser's job ([SPEC-001](docs/spec/SPEC-001-sse-architecture.md)).
+- `InMemoryEventStore` does not survive the request under php-fpm, so a client that reconnects always gets `null` from `since()`: use a shared store there ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
 - A closed emitter cannot start again ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 - Replay covers only events with a non-empty id still held by the store: for an id the store no longer holds, `since()` returns `null` and the client must resynchronise ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
 - The web SAPI path (headers, output buffers, `connection_aborted()`) is not covered by the unit suite ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).

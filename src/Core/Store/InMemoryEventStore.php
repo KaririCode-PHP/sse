@@ -20,8 +20,9 @@ use KaririCode\Sse\Exception\InvalidCapacityException;
  * class, bounded by a capacity checked on construction.
  *
  * Preconditions: $capacity is at least 1 (InvalidConfigurationException,
- * 1611). Several server processes need a shared store (Redis, a database)
- * behind the same EventStore contract.
+ * 1611). The process must outlive the request: under php-fpm, and with
+ * several server processes, use a shared store (Redis, a database) behind the
+ * same EventStore contract.
  *
  * Thread-safety: not shared between processes; within one, use it from
  * fibers that do not interleave append() with since().
