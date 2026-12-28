@@ -72,7 +72,8 @@ any write after `close()` throws `StreamClosedException` 1622, and a closed
 emitter cannot start again.
 `isConnected()` is false before `start()` and after `close()`; otherwise it
 asks `connection_aborted()` with the SAPI output and `feof()` on a given
-stream.
+stream. PHP updates `connection_aborted()` only when it writes, so a loop that
+waits for events calls `ping()`.
 
 ## 5. Replay
 
@@ -123,4 +124,4 @@ controls (E-047).
 ## 9. References
 
 WHATWG HTML §9.2; RFC 9110 §8.3, §12.4.2, §12.5.1; KaririCode Spec V4.3.3
-§8.4, §13, §20.1, §29, §31, §32; ADR-001 to ADR-005.
+§8.4, §13, §20.1, §29, §31, §32; ADR-001 to ADR-007.

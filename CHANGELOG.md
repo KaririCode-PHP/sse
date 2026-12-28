@@ -16,13 +16,13 @@ follows [Semantic Versioning](https://semver.org/).
   `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
   built by a named constructor. See its
   [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
-- Adopt signed and attested KaririCode DevKit 1.15.0 and its first-party cognitive complexity rule, preserving the ceiling of 15 and all other locked tools.
-- `composer security` also runs the new `fail-closed` test group: forged frames,
-  unknown replay ids and broken streams must end in a refusal.
-- The tests now run the emitter without a stream of its own, as an application uses
-  it: under PHP's built-in web server they check the headers, the output buffers,
-  that each event reaches the client at once, and that the emitter sees a client
-  that left. No behaviour changed.
+  The other KaririCode packages of the application have to accept 3.0 too, as `kariricode/router` does from
+  6.0.3 on; `composer update kariricode/sse --with-all-dependencies` chooses such versions.
+- For the development of this package only: the tests run the emitter under PHP's built-in web server too,
+  as an application uses it, and check the headers, the output buffers, that each event reaches the client
+  at once, and that the emitter sees a client that left; `composer security` also runs the new
+  `fail-closed` tests, where forged frames, unknown replay ids and broken streams must end in a refusal;
+  and the cognitive complexity of a method is at most 15 by the rule of DevKit (Specification 4.10.1, E-099).
 - The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
   record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
   KaririCode DevKit 1.15.0, pinned by version and SHA-256.
@@ -31,8 +31,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101). It states that a stream passed to
-  `SseEmitter` must be in blocking mode, and the required version of
-  `kariricode/exception` is the one of `composer.json`.
+  `SseEmitter` must be in blocking mode, and that under a web server a loop without
+  events needs `ping()` to see that the client left.
 
 ## [6.0.2] — 2026-12-20
 

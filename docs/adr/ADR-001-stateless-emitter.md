@@ -65,7 +65,10 @@ Amendment for 4.0.0:
   bytes; the SAPI path (headers, buffers, `connection_aborted()`) runs only
   under a web SAPI. Amendment for 6.1.0: `tests/Integration/SapiOutputTest`
   runs it under PHP's built-in web server, and the unit suite runs it with a
-  scripted `php://output`. php-fpm and Apache are not part of the tests.
+  scripted `php://output`. php-fpm and Apache are not part of the tests. Of
+  the servers named above, Swoole and RoadRunner give a response object, and
+  the streams of ReactPHP do not block: write the frames of `EventSerializer`
+  to them.
 
 ## Alternatives Considered
 

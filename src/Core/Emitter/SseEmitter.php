@@ -21,19 +21,22 @@ use KaririCode\Sse\Exception\WriteFailedException;
  * for nginx), ends the output buffers and turns on implicit flushing; every
  * event is flushed as soon as it is written. A given stream gets no
  * headers, belongs to the caller and is not closed by close(), which suits
- * tests and servers that own the connection (ReactPHP, Swoole, RoadRunner).
- * SSE has no close frame: a failed write is how the server learns that the
- * client left, so the emitter closes itself and throws StreamException.
- * fail() ends the stream with the error event of a failure (ADR-006).
+ * tests and servers that hand over the connection as a blocking stream. For
+ * a server that gives a response object instead (Swoole, RoadRunner), write
+ * the frames of EventSerializer to that object. SSE has no close frame: a
+ * failed write is how the server learns that the client left, so the
+ * emitter closes itself and throws StreamException. fail() ends the stream
+ * with the error event of a failure (ADR-006).
  *
  * ARFA 1.3: P2 (terminal stage: event → frame → client). Specification 4.8.1:
  * final service holding the state of one connection.
  *
  * Preconditions: with the SAPI output, nothing may have been sent before
  * start(); a long-running stream also needs set_time_limit() and, for
- * connection_aborted() to see the client leave, ignore_user_abort(true). A
- * given stream must be writable and in blocking mode: a write that a full
- * buffer refuses is taken for a client that left.
+ * connection_aborted() to see the client leave, ignore_user_abort(true). PHP
+ * sees that only when it writes, so a loop that waits for events calls
+ * ping(). A given stream must be writable and in blocking mode: a write that
+ * a full buffer refuses is taken for a client that left.
  *
  * Thread-safety: one emitter per client connection, used from the fiber
  * that serves it.

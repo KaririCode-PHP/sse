@@ -95,7 +95,7 @@
         ]
     },
     "scripts-descriptions": {
-        "test": "All suites (unit, conformance)",
+        "test": "All suites (unit, integration, conformance)",
         "phpstan": "PHPStan at level max",
         "psalm": "Psalm at errorLevel 1",
         "complexity": "Specification 4.11.0 §13 budgets: cyclomatic, nesting, parameters",

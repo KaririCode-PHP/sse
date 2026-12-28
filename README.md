@@ -96,6 +96,7 @@ sets the CORS policy, and limits the open connections.
 
 Requires PHP 8.4, `kariricode/exception` ^3.0, `kariricode/router` ^6.0 and
 `psr/http-message` ^2.0 (the last two are used only by `SseNormalizer`).
+Composer installs router 6.0.3 or later, the first that accepts Exception 3.
 
 ## Installation
 
@@ -285,6 +286,7 @@ count, so ordinary page requests stay with the HTTP normalizer.
 
 - Under a server with one process for each request, such as php-fpm, every open stream holds a process until the client leaves ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 - A stream you pass must be in blocking mode. On a non-blocking stream, a client that reads slowly fills the buffer, and the emitter takes the refused write for a client that left: it closes and throws `WriteFailedException`.
+- Under a web server, PHP learns that a client left only when it writes. While no event comes, call `ping()` every 15 seconds or so: in a loop that only asks `isConnected()`, the answer stays true and the loop holds its process.
 - The package does not check who subscribes, and `since()` does not check whose events it returns: decide both before you start the emitter ([SECURITY.md](SECURITY.md#threat-model)).
 - It writes event streams; it does not read them, which is the browser's job ([SPEC-001](docs/spec/SPEC-001-sse-architecture.md)).
 - `InMemoryEventStore` does not survive the request under php-fpm, so a client that reconnects always gets `null` from `since()`: use a shared store there ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
