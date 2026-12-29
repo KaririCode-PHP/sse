@@ -23,8 +23,15 @@ namespace KaririCode\Sse\Event;
  *
  * Example:
  *
- *     (new EventSerializer())->serialize(SseEvent::named('tick', "a\r\nb"));
- *     // "event: tick\ndata: a\ndata: b\n\n"
+ * ```php
+ * use KaririCode\Sse\Event\EventSerializer;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $serializer = new EventSerializer();
+ *
+ * assert($serializer->serialize(SseEvent::named('tick', "a\r\nb")) === "event: tick\ndata: a\ndata: b\n\n");
+ * assert($serializer->comment('keep-alive') === ": keep-alive\n\n");
+ * ```
  *
  * References: WHATWG HTML §9.2.5 (event stream format) and §9.2.6;
  * ADR-002.

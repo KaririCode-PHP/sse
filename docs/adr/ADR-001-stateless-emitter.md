@@ -1,6 +1,7 @@
 # ADR-001 — An Emitter Without an Event Loop
 
 **Status:** Accepted; amended 2026-11-27 for 4.0.0 (stream ownership, writes)
+and 2026-12-28 for 6.1.0 (the SAPI path has tests)
 **Date:** 2026-03-03
 
 ## Context
@@ -62,7 +63,12 @@ Amendment for 4.0.0:
   owns multiplexing.
 - Tests and servers that own the connection pass a stream and read the exact
   bytes; the SAPI path (headers, buffers, `connection_aborted()`) runs only
-  under a web SAPI and is not covered by the unit suite.
+  under a web SAPI. Amendment for 6.1.0: `tests/Integration/SapiOutputTest`
+  runs it under PHP's built-in web server, and the unit suite runs it with a
+  scripted `php://output`. php-fpm and Apache are not part of the tests. Of
+  the servers named above, Swoole and RoadRunner give a response object, and
+  the streams of ReactPHP do not block: write the frames of `EventSerializer`
+  to them.
 
 ## Alternatives Considered
 

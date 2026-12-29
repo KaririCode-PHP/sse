@@ -26,11 +26,18 @@ use Throwable;
  *
  * Example:
  *
- *     try {
- *         $event = new SseEvent(data: $text, id: $id);
- *     } catch (InvalidEventException $e) {
- *         $log->error($e->getMessage(), ['code' => $e->errorCode->value]);
- *     }
+ * ```php
+ * use KaririCode\Sse\Event\SseEvent;
+ * use KaririCode\Sse\Exception\InvalidEventException;
+ * use KaririCode\Sse\Exception\SseCode;
+ *
+ * try {
+ *     new SseEvent(data: 'x', id: "7\nevent: admin");
+ * } catch (InvalidEventException $refused) {
+ *     assert($refused->errorCode === SseCode::InvalidEventId);   // no field can be smuggled into the stream
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-003, ADR-007.
  *

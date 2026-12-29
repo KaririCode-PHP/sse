@@ -6,18 +6,24 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 Server-Sent Events: immutable events, a wire format no field value can split, and Last-Event-ID replay.
 
-It follows WHATWG HTML §9.2, with an emitter for one client connection and a
-request normalizer that lets
-[kariricode/router](https://github.com/KaririCode-PHP/router) route event-stream
-subscriptions. There is no event loop: you write the loop, in whatever
-concurrency model your server already has.
+A browser can keep one HTTP response open and receive events on it, through its
+built-in `EventSource`. This library writes that response from PHP, following
+WHATWG HTML §9.2. Use it to show the progress of an import, push notifications
+or new orders to a dashboard, or send a long answer piece by piece as it is
+produced. When a connection drops, the browser reconnects and the server can
+send what it missed.
+
+It works in any PHP 8.4 project, without a framework or a running service. You
+write the loop that produces the events, in the server you already have.
 
 ## Contents
 
+- [Overview](#overview)
+- [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -36,10 +42,61 @@ concurrency model your server already has.
 - [Changelog](#changelog)
 - [License](#license)
 
+## Overview
+
+An event is an immutable value with data and, if you want, a type, an id and a
+reconnection delay. An emitter writes events to one connected client. An event
+store keeps the recent ones, so that a client that comes back with a
+`Last-Event-ID` header receives the rest. The library sets no pace and starts no
+event loop: your code decides when to emit.
+
+| You want to | Use | See |
+|---|---|---|
+| push progress, notifications or readings to a page | `SseEmitter` in a loop | [Usage](#usage) |
+| give each kind of message its own listener in the browser | an event type | [Events and the wire format](#events-and-the-wire-format) |
+| continue after a lost connection | event ids and an `EventStore` | [Replay after reconnection](#replay-after-reconnection) |
+| tell the browser why a stream ended and when to come back | `fail()` | [Usage](#usage) |
+| route subscriptions apart from ordinary page requests | `SseNormalizer` | [Router integration](#router-integration) |
+| write frames through your server's own response object | `EventSerializer` | [Events and the wire format](#events-and-the-wire-format) |
+
+**Boundaries.** Events go one way, from the server to the browser; for messages
+in both directions use
+[`kariricode/websocket`](https://github.com/KaririCode-PHP/websocket). The
+application produces the events, decides who may subscribe or resume a stream,
+sets the CORS policy, and limits the open connections.
+
+## Features
+
+- **Events.** Unnamed or with a type, an id and a reconnection delay. The data is
+  text with any line breaks; you encode JSON yourself.
+  [Events and the wire format](#events-and-the-wire-format)
+- **A safe frame.** Data is split at every line break the browser knows, and an
+  id or a type with a line break is refused, so user text cannot add a field or
+  an event. [ADR-002](docs/adr/ADR-002-wire-format-safety.md)
+- **Emitter for a PHP web server.** It sends the headers, turns the output buffers
+  off, flushes each event, and sees that the client left. A header asks nginx not
+  to buffer; another proxy needs its own setting. [Usage](#usage)
+- **Emitter for your own stream.** Give it any writable, blocking stream resource:
+  a socket, a file, or memory in a test. It then sends no headers and does not
+  close the stream. [Usage](#usage)
+- **Keep-alive.** `ping()` writes a comment that the browser ignores, so an idle
+  connection shows traffic. [Usage](#usage)
+- **Errors to the browser.** `fail()` ends the stream with an `error` event that
+  carries the code, the message and the delay of a `kariricode/exception`
+  failure. [ADR-006](docs/adr/ADR-006-failures-as-an-error-event.md)
+- **Replay.** The store tells "nothing missed" from "too far behind", so you know
+  when to send the full state. The included store keeps the last events in the
+  memory of one long-running process; php-fpm, or several processes, need a store
+  of yours behind the `EventStore` contract. [Replay after reconnection](#replay-after-reconnection)
+- **Router.** With `kariricode/router`, a PSR-7 request that accepts
+  `text/event-stream` matches the routes of a method named `SSE`.
+  [Router integration](#router-integration)
+
 ## Requirements
 
-Requires PHP 8.4, `kariricode/exception` ^2.0.2, `kariricode/router` ^6.0 and
+Requires PHP 8.4, `kariricode/exception` ^3.0, `kariricode/router` ^6.0 and
 `psr/http-message` ^2.0 (the last two are used only by `SseNormalizer`).
+Composer installs router 6.0.3 or later, the first that accepts Exception 3.
 
 ## Installation
 
@@ -49,8 +106,50 @@ composer require kariricode/sse
 
 ## Usage
 
+Save this file as `events.php` in the root of a Composer project and run
+`php events.php`. It writes to memory instead of a client, and prints the bytes a
+browser would receive.
+
 ```php
-// illustrative — streams events to the browser until the client leaves
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
+use KaririCode\Sse\Core\Emitter\SseEmitter;
+use KaririCode\Sse\Event\SseEvent;
+
+$wire = fopen('php://memory', 'w+'); // in a web request, leave the output out
+$emitter = new SseEmitter(retryMilliseconds: 5000, output: $wire);
+
+$emitter->emit(SseEvent::named('progress', '{"done":50}')->withId('1'));
+$emitter->emit(SseEvent::named('progress', '{"done":100}')->withId('2'));
+$emitter->close();
+
+$sent = stream_get_contents($wire, offset: 0);
+echo $sent;
+
+assert($sent === <<<'WIRE'
+    retry: 5000
+
+    id: 1
+    event: progress
+    data: {"done":50}
+
+    id: 2
+    event: progress
+    data: {"done":100}
+
+
+    WIRE);
+```
+
+In a web request, the emitter writes to the client and you keep the loop going
+until the client leaves:
+
+```php
+// illustrative — needs a web server; $sensors and $sequence are your application's
 use KaririCode\Sse\Core\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
 
@@ -98,9 +197,10 @@ The browser dispatches it to the `error` listeners of the `EventSource` as a
 failure known before the first event belongs to the HTTP status: throw it to
 the HTTP layer instead of starting the stream.
 
-Servers that own the connection (ReactPHP, Swoole, RoadRunner) and tests
-pass a stream instead; the emitter then sends no headers and leaves the
-stream open on `close()`:
+A server that gives you the connection as a stream resource, and a test, pass
+that stream instead; the emitter then sends no headers and leaves the stream
+open on `close()`. For a server that gives you a response object, write the
+frames of `EventSerializer` to it:
 
 ```php
 use KaririCode\Sse\Core\Emitter\SseEmitter;
@@ -184,10 +284,15 @@ count, so ordinary page requests stay with the HTTP normalizer.
 
 ## Limits
 
+- Under a server with one process for each request, such as php-fpm, every open stream holds a process until the client leaves ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
+- A stream you pass must be in blocking mode. On a non-blocking stream, a client that reads slowly fills the buffer, and the emitter takes the refused write for a client that left: it closes and throws `WriteFailedException`.
+- Under a web server, PHP learns that a client left only when it writes. While no event comes, call `ping()` every 15 seconds or so: in a loop that only asks `isConnected()`, the answer stays true and the loop holds its process.
+- The package does not check who subscribes, and `since()` does not check whose events it returns: decide both before you start the emitter ([SECURITY.md](SECURITY.md#threat-model)).
 - It writes event streams; it does not read them, which is the browser's job ([SPEC-001](docs/spec/SPEC-001-sse-architecture.md)).
+- `InMemoryEventStore` does not survive the request under php-fpm, so a client that reconnects always gets `null` from `since()`: use a shared store there ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
 - A closed emitter cannot start again ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 - Replay covers only events with a non-empty id still held by the store: for an id the store no longer holds, `since()` returns `null` and the client must resynchronise ([ADR-005](docs/adr/ADR-005-replay-semantics.md)).
-- The web SAPI path (headers, output buffers, `connection_aborted()`) is not covered by the unit suite ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
+- The web server path (headers, output buffers, a client that leaves) is tested under PHP's built-in web server only. Under php-fpm or Apache, the server or a proxy in front can still hold events back in a buffer of its own: test the stream there ([ADR-001](docs/adr/ADR-001-stateless-emitter.md)).
 
 ## Errors
 
@@ -228,11 +333,13 @@ a 500 instead of a 4xx, or as a failure not worth retrying.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
+
+The records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | SSE 1600–1699 |
@@ -242,13 +349,16 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 21 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). Message texts, performance and cache or serialized formats are not part of the promise.
+The 21 public types tagged `@api` are covered: within 6.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
-The toolchain comes from KaririCode Devkit (ADR-004): `devkit.php` pins
-PHPUnit, PHPStan, Psalm, PHP-CS-Fixer and Infection, kcode installs them into
-`.kcode/`, and they run the configs committed here. Install kcode once, then:
+The toolchain comes from
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`, ADR-004):
+`devkit.php` pins PHPUnit, PHPStan, Psalm, PHP-CS-Fixer and Infection, kcode
+installs them into `.kcode/`, and they run the configs committed here. Install
+once the release that [ci.yml](.github/workflows/ci.yml) pins by version and
+SHA-256, then:
 
 ```bash
 composer install
@@ -260,7 +370,7 @@ composer sbom       # CycloneDX 1.5 SBOM
 
 ## Documentation
 
-| Document | |
+| Document | Topic |
 |---|---|
 | [SPEC-001](docs/spec/SPEC-001-sse-architecture.md) | architecture, wire format, error model |
 | [ADR-001](docs/adr/ADR-001-stateless-emitter.md) | an emitter without an event loop |
@@ -270,6 +380,7 @@ composer sbom       # CycloneDX 1.5 SBOM
 | [ADR-005](docs/adr/ADR-005-replay-semantics.md) | replay tells "nothing missed" from "too far behind" |
 | [ADR-006](docs/adr/ADR-006-failures-as-an-error-event.md) | a failure ends the stream with an error event |
 | [ADR-007](docs/adr/ADR-007-one-class-per-failure.md) | one class per failure |
+| [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md) | the gates of Specification 4.11.0, measured |
 | [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) | the gates of Specification 4.8.1, measured |
 | [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md) | the gates of Specification 4.6.0, measured |
 | [QD-V433](docs/quality/QD-V433-COMPLIANCE.md) | measured gates |

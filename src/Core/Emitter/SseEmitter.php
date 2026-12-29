@@ -21,17 +21,22 @@ use KaririCode\Sse\Exception\WriteFailedException;
  * for nginx), ends the output buffers and turns on implicit flushing; every
  * event is flushed as soon as it is written. A given stream gets no
  * headers, belongs to the caller and is not closed by close(), which suits
- * tests and servers that own the connection (ReactPHP, Swoole, RoadRunner).
- * SSE has no close frame: a failed write is how the server learns that the
- * client left, so the emitter closes itself and throws StreamException.
- * fail() ends the stream with the error event of a failure (ADR-006).
+ * tests and servers that hand over the connection as a blocking stream. For
+ * a server that gives a response object instead (Swoole, RoadRunner), write
+ * the frames of EventSerializer to that object. SSE has no close frame: a
+ * failed write is how the server learns that the client left, so the
+ * emitter closes itself and throws StreamException. fail() ends the stream
+ * with the error event of a failure (ADR-006).
  *
  * ARFA 1.3: P2 (terminal stage: event → frame → client). Specification 4.8.1:
  * final service holding the state of one connection.
  *
  * Preconditions: with the SAPI output, nothing may have been sent before
  * start(); a long-running stream also needs set_time_limit() and, for
- * connection_aborted() to see the client leave, ignore_user_abort(true).
+ * connection_aborted() to see the client leave, ignore_user_abort(true). PHP
+ * sees that only when it writes, so a loop that waits for events calls
+ * ping(). A given stream must be writable and in blocking mode: a write that
+ * a full buffer refuses is taken for a client that left.
  *
  * Thread-safety: one emitter per client connection, used from the fiber
  * that serves it.
@@ -41,12 +46,21 @@ use KaririCode\Sse\Exception\WriteFailedException;
  *
  * Example:
  *
- *     $emitter = new SseEmitter(retryMilliseconds: 5000);
- *     $emitter->start();
- *     while ($emitter->isConnected()) {
- *         $emitter->emit(SseEvent::named('tick', (string) time()));
- *         sleep(1);
- *     }
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $wire = fopen('php://memory', 'w+');   // in a controller, leave the output out: the SAPI output is used
+ * assert($wire !== false);
+ *
+ * $emitter = new SseEmitter(output: $wire);
+ * $emitter->start();
+ * $emitter->emit(SseEvent::named('price', '{"sku":"A-1","cents":990}')->withId('42'));
+ * $emitter->ping();
+ *
+ * assert($emitter->isConnected());
+ * assert(str_contains((string) stream_get_contents($wire, offset: 0), "event: price\n"));
+ * ```
  *
  * References: WHATWG HTML §9.2; RFC 9110 §8.3 (Content-Type); ADR-001,
  * ADR-006; KaririCode Specification ADR-001 (decision 5).
@@ -215,11 +229,16 @@ final class SseEmitter implements Emitter
         return self::isOpenStream($stream) ? $stream : throw WriteFailedException::refused();
     }
 
-    /** Flushes and removes the output buffers; one that refuses removal ends the loop. */
+    /**
+     * Flushes and removes the output buffers; one that refuses removal ends
+     * the loop. An empty one goes without a flush: a buffer that compresses
+     * (zlib.output_compression, ob_gzhandler) would announce gzip and end it,
+     * and a browser could not read the events that follow.
+     */
     private static function endOutputBuffers(): void
     {
         while (ob_get_level() > 0) {
-            if (!self::quietly(static fn(): bool => ob_end_flush())) {
+            if (!self::quietly(static fn(): bool => ob_get_length() === 0 ? ob_end_clean() : ob_end_flush())) {
                 return;
             }
         }

@@ -24,7 +24,17 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new SseEvent(data: 'x', retry: -1);   // InvalidRetryException SSE_1602
+ * ```php
+ * use KaririCode\Sse\Event\SseEvent;
+ * use KaririCode\Sse\Exception\InvalidRetryException;
+ *
+ * try {
+ *     new SseEvent(data: 'x', retry: -1);
+ * } catch (InvalidRetryException $refused) {
+ *     assert($refused->getCode() === 1602);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

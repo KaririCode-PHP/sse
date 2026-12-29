@@ -151,21 +151,31 @@ final class SpecConformanceTest extends TestCase
                     continue;
                 }
 
-                if ($property->isStatic()) {
-                    $found[] = $type->getName() . '::$' . $property->getName() . ': static state (§18, §29.2)';
-                }
-
-                if ($property->isPublic() && !self::isWriteProtected($property)) {
-                    $found[] = $type->getName() . '::$' . $property->getName() . ': public and writable';
-                }
-
-                if ($property->isReadOnly() && $property->hasHooks()) {
-                    $found[] = $type->getName() . '::$' . $property->getName() . ': hook on a readonly property (E-040)';
-                }
+                array_push($found, ...self::propertyStateViolations($type->getName(), $property));
             }
         }
 
         self::assertSame([], $found);
+    }
+
+    /** @return list<string> */
+    private static function propertyStateViolations(string $typeName, ReflectionProperty $property): array
+    {
+        $found = [];
+
+        if ($property->isStatic()) {
+            $found[] = $typeName . '::$' . $property->getName() . ': static state (§18, §29.2)';
+        }
+
+        if ($property->isPublic() && !self::isWriteProtected($property)) {
+            $found[] = $typeName . '::$' . $property->getName() . ': public and writable';
+        }
+
+        if ($property->isReadOnly() && $property->hasHooks()) {
+            $found[] = $typeName . '::$' . $property->getName() . ': hook on a readonly property (E-040)';
+        }
+
+        return $found;
     }
 
     #[Test]
@@ -365,14 +375,14 @@ final class SpecConformanceTest extends TestCase
         $composer = json_decode((string) file_get_contents(self::ROOT . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(
-            ['php' => '^8.4', 'kariricode/exception' => '^2.1', 'kariricode/router' => '^6.0', 'psr/http-message' => '^2.0'],
+            ['php' => '^8.4', 'kariricode/exception' => '^3.0', 'kariricode/router' => '^6.0', 'psr/http-message' => '^2.0'],
             $composer['require'],
             'Specification 4.8.1 §31: coupling through the integrator packages; 2.1 is the first exception release with Failure (ADR-006)',
         );
         self::assertArrayNotHasKey('require-dev', $composer, 'the toolchain comes from devkit.php (ADR-004)');
         self::assertSame(['version' => '1.3', 'level' => 1], $composer['extra']['kariricode']['arfa'], '§29.3 G4');
         self::assertSame(['version' => '5.0', 'level' => 1], $composer['extra']['kariricode']['asvs'], '§29.3 G4');
-        self::assertSame('4.8.1', $composer['extra']['kariricode']['spec'], 'E-044');
+        self::assertSame('4.11.0', $composer['extra']['kariricode']['spec'], 'E-044');
     }
 
     #[Test]

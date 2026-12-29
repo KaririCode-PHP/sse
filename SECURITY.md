@@ -27,6 +27,24 @@ Report it privately through GitHub's
 or by e-mail to [security@kariricode.org](mailto:security@kariricode.org). Please do not open a public
 issue.
 
+## Risk-based remediation targets
+
+For supported releases, a confirmed vulnerability in this package, in a runtime
+dependency or in the tools that build a release is corrected within these
+calendar days, counted from the day its severity is confirmed (ASVS 5.0 V15.1.1):
+
+| Priority | Remediation target |
+|---|---|
+| Critical or actively exploited | Immediate triage; within 7 days |
+| High | Within 30 days |
+| Medium | Within 90 days |
+| Low | Within 180 days |
+
+They are targets, not guarantees. Specification §24.6 applies as well: a report is
+acknowledged within 7 days and triaged within 14, in private, and disclosure is
+coordinated. A stricter deadline of another policy comes first. An exception
+records its reason, the mitigation, an owner and an expiry date.
+
 ## Threat model
 
 An event stream carries data that often comes from users (chat messages,
@@ -54,7 +72,7 @@ Out of scope, by design:
 
 ## ASVS 5.0 requirement map
 
-The target is level 1; level 2 rows are listed where the package already
+The package declares level 1; level 2 rows are listed where it already
 helps. ASVS verifies applications, so each row names what the package does
 and what stays with the application; the threat model above gives the
 reasoning. The package handles no credentials, sessions or files.
@@ -63,7 +81,7 @@ Requirement texts:
 
 | Requirement | Level | What the package does | Left to the application | Evidence |
 |---|---|---|---|---|
-| V1.2.1 output encoding for the interpreter | 1 | the frame is encoded for the event-stream parser: data and comment text are split at CR LF, LF and CR, so every line stays a `data:` or comment line; ids and event types with a line break or NUL are refused when the event is built (1600, 1601) | encode `data` for the page context that uses it (never assign it to `innerHTML`) | `EventSerializerTest::serializesTheWireFormat`, `commentsGetOneColonPerLine`, `anIdThatWouldSplitTheFieldIsRefused`, `anEventTypeWithALineBreakIsRefused` |
+| V1.2.1 output encoding for the interpreter | 1 | the frame is encoded for the event-stream parser: data and comment text are split at CR LF, LF and CR, so every line stays a `data:` or comment line; ids with a line break or a NUL, and event types with a line break, are refused when the event is built (1600, 1601) | encode `data` for the page context that uses it (never assign it to `innerHTML`) | `EventSerializerTest::serializesTheWireFormat`, `aLineBreakInDataOrACommentCannotForgeAFieldOrAnEvent`, `commentsGetOneColonPerLine`, `anIdThatWouldSplitTheFieldIsRefused`, `anEventTypeWithALineBreakIsRefused` |
 | V8.2.2 data-specific access | 1 | `since()` replays only ids the store holds | decide which stream a client may resume (`Last-Event-ID`) before starting the emitter | `sinceReturnsTheEventsAfterTheIdOldestFirst`, `anUnknownIdIsNullNotAnEmptyList` |
 | V15.2.2 resource-demanding functionality | 2 | `InMemoryEventStore` keeps at most `capacity` events (1000 by default) | limit open connections in the server or proxy: each stream holds a worker or fiber | `theOldestEventsDropOutAtCapacity`, `theDefaultCapacityIsAThousandEvents` |
 | V16.4.1 log injection | 2 | exception messages are fixed text; the only value, a server file name (1620), goes through `quote()` | — | `aFileNameWithControlsCannotForgeALogLine` |

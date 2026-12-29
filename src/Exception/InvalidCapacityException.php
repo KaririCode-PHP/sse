@@ -25,7 +25,18 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     new InMemoryEventStore(capacity: 0);   // InvalidCapacityException SSE_1611
+ * ```php
+ * use KaririCode\Sse\Core\Store\InMemoryEventStore;
+ * use KaririCode\Sse\Exception\InvalidCapacityException;
+ * use KaririCode\Sse\Exception\SseCode;
+ *
+ * try {
+ *     new InMemoryEventStore(capacity: 0);
+ * } catch (InvalidCapacityException $refused) {
+ *     assert($refused->errorCode === SseCode::InvalidCapacity && $refused->getCode() === 1611);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

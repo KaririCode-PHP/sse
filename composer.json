@@ -28,7 +28,7 @@
     },
     "require": {
         "php": "^8.4",
-        "kariricode/exception": "^2.1",
+        "kariricode/exception": "^3.0",
         "kariricode/router": "^6.0",
         "psr/http-message": "^2.0"
     },
@@ -58,11 +58,11 @@
                 "version": "5.0",
                 "level": 1
             },
-            "spec": "4.8.1",
+            "spec": "4.11.0",
             "error-code-range": "SSE 1600–1699"
         },
         "branch-alias": {
-            "dev-main": "5.x-dev"
+            "dev-main": "6.x-dev"
         }
     },
     "scripts": {
@@ -79,7 +79,8 @@
             "@composer audit --locked",
             "@composer audit --locked --working-dir=.kcode",
             "kcode secret:scan",
-            "kcode secret:scan --self-test"
+            "kcode secret:scan --self-test",
+            "kcode test --group=fail-closed"
         ],
         "sbom": "kcode sbom sbom.cdx.json",
         "cs-check": "kcode cs:fix --check",
@@ -94,13 +95,13 @@
         ]
     },
     "scripts-descriptions": {
-        "test": "All suites (unit, conformance)",
+        "test": "All suites (unit, integration, conformance)",
         "phpstan": "PHPStan at level max",
         "psalm": "Psalm at errorLevel 1",
-        "complexity": "Specification 4.8.1 §13 budgets: cyclomatic, nesting, parameters",
+        "complexity": "Specification 4.11.0 §13 budgets: cyclomatic, nesting, parameters",
         "perf-audit": "Spec §13.3: loops whose cost grows with the square of their array",
         "mutation": "Infection, MSI and covered MSI >= 80",
-        "security": "composer audit of the runtime and the toolchain, and a secret scan",
+        "security": "composer audit of the runtime and the toolchain, a secret scan, and the fail-closed tests",
         "sbom": "CycloneDX 1.5 SBOM from composer.lock",
         "check": "Every gate CI runs, in order"
     }

@@ -14,6 +14,7 @@ use KaririCode\Sse\Exception\InvalidEventException;
 use KaririCode\Sse\Exception\SseCode;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -65,6 +66,7 @@ final class SseEventTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('idsThatBreakTheStream')]
     public function anIdThatWouldSplitTheFieldIsRefused(string $id): void
     {
@@ -73,6 +75,7 @@ final class SseEventTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anEventTypeWithALineBreakIsRefused(): void
     {
         foreach (["a\nb", "a\rb", "a\r\n"] as $type) {
@@ -83,6 +86,7 @@ final class SseEventTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aNegativeRetryIsRefused(): void
     {
         $this->assertRefused(SseCode::InvalidRetry, static fn(): SseEvent => new SseEvent('x', retry: -1), '-1');

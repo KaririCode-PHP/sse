@@ -26,7 +26,19 @@ use KaririCode\Exception\RuntimeException;
  *
  * Example:
  *
- *     $emitter->emit($event);   // the browser tab was closed: WriteFailedException SSE_1621
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Exception\WriteFailedException;
+ *
+ * $emitter = new SseEmitter(output: fopen('php://memory', 'r'));   // refuses every write, as a closed tab does
+ *
+ * try {
+ *     $emitter->start();
+ * } catch (WriteFailedException $ended) {
+ *     assert($ended->getCode() === 1621 && ! $emitter->isConnected());
+ * }
+ * assert(isset($ended));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

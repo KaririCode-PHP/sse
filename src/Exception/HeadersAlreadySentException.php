@@ -25,8 +25,15 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     echo 'debug';
- *     $emitter->start();   // HeadersAlreadySentException SSE_1620
+ * ```php
+ * use KaririCode\Sse\Exception\HeadersAlreadySentException;
+ * use KaririCode\Sse\Exception\SseCode;
+ *
+ * $failure = HeadersAlreadySentException::at('/app/bootstrap.php', 12);
+ *
+ * assert($failure->errorCode === SseCode::HeadersAlreadySent && $failure->getCode() === 1620);
+ * assert($failure->outputFile === '/app/bootstrap.php' && $failure->outputLine === 12);   // what printed too early
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.

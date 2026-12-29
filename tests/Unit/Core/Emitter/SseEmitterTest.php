@@ -8,6 +8,7 @@ use KaririCode\Contract\Exception\ResourceExhausted;
 use KaririCode\Exception\Failure;
 use KaririCode\Sse\Core\Emitter\SseEmitter;
 use KaririCode\Sse\Event\SseEvent;
+use KaririCode\Sse\Exception\HeadersAlreadySentException;
 use KaririCode\Sse\Exception\InvalidConfigurationException;
 use KaririCode\Sse\Exception\InvalidRetryIntervalException;
 use KaririCode\Sse\Exception\SseCode;
@@ -16,6 +17,9 @@ use KaririCode\Sse\Exception\StreamException;
 use KaririCode\Sse\Exception\WriteFailedException;
 use KaririCode\Sse\Tests\Support\ScriptedStream;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -75,6 +79,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aCarriageReturnInTheDataCannotForgeAField(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -99,6 +104,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function nothingIsWrittenAfterClose(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -154,6 +160,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aClosedEmitterCannotStartAgain(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -164,6 +171,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRefusedWriteClosesTheEmitterWithoutAWarning(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'sse-');
@@ -205,6 +213,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aStreamThatAcceptsNothingFailsTheWrite(): void
     {
         $stream = ScriptedStream::open(acceptsNothing: true);
@@ -227,6 +236,7 @@ final class SseEmitterTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aStreamClosedByItsOwnerEndsTheConnection(): void
     {
         $emitter = new SseEmitter(output: $this->stream);
@@ -270,6 +280,126 @@ final class SseEmitterTest extends TestCase
                 self::fail('not an open stream');
             } catch (InvalidConfigurationException $e) {
                 self::assertSame(SseCode::InvalidOutput, $e->errorCode);
+            }
+        }
+    }
+
+    /** SapiOutputTest does the same under a web server. */
+    #[Test]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function withoutAStreamItEndsTheBuffersAndOpensTheOutputItself(): void
+    {
+        $emitter = new SseEmitter();
+        $seen = $this->withoutPhpUnitsBuffers(static function () use ($emitter): array {
+            ob_start();
+            ob_start();
+            ScriptedStream::replaceTheOutput();
+
+            try {
+                $emitter->emit(SseEvent::message('hello'));
+                $seen = [ob_get_level(), $emitter->isConnected(), ScriptedStream::$written, ScriptedStream::$flushes];
+                $emitter->close();
+
+                return [...$seen, $emitter->isConnected()];
+            } finally {
+                ScriptedStream::giveTheOutputBack();
+            }
+        });
+
+        self::assertSame([0, true, "retry: 3000\n\ndata: hello\n\n", 2, false], $seen);
+    }
+
+    /** A flush of an empty buffer that compresses would write the header and the end of a gzip stream. */
+    #[Test]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function anEmptyBufferEndsWithoutAFlushAndAFilledOneWithIt(): void
+    {
+        $ended = [];
+
+        $this->withoutPhpUnitsBuffers(static function () use (&$ended): void {
+            $handler = static function (string $text, int $phase) use (&$ended): string {
+                $ended[] = [$text, ($phase & PHP_OUTPUT_HANDLER_CLEAN) !== 0];
+
+                return '';
+            };
+            ob_start($handler);
+            echo 'earlier output';
+            ob_start($handler);
+            ScriptedStream::replaceTheOutput();
+
+            try {
+                (new SseEmitter())->start();
+            } finally {
+                ScriptedStream::giveTheOutputBack();
+            }
+        });
+
+        self::assertSame([['', true], ['earlier output', false]], $ended);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function anOutputThatDoesNotOpenIsRefusedWithoutAWarning(): void
+    {
+        $this->expectExceptionObject(WriteFailedException::refused());
+
+        $this->withoutPhpUnitsBuffers(static function (): void {
+            ScriptedStream::replaceTheOutput(opens: false);
+
+            try {
+                (new SseEmitter())->start();
+            } finally {
+                ScriptedStream::giveTheOutputBack();
+            }
+        });
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function outputBeforeTheStreamIsNamedAndNothingFollowsIt(): void
+    {
+        $line = 0;
+
+        try {
+            $this->withoutPhpUnitsBuffers(static function () use (&$line): void {
+                [$line] = [__LINE__, print ' '];
+                (new SseEmitter())->start();
+            });
+            self::fail('the headers are gone');
+        } catch (HeadersAlreadySentException $e) {
+            self::assertSame([SseCode::HeadersAlreadySent, __FILE__, $line], [$e->errorCode, $e->outputFile, $e->outputLine]);
+        }
+    }
+
+    /**
+     * Runs $test without an output buffer, as a web request starts, and gives
+     * PHPUnit back the level it checks after each test.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $test
+     *
+     * @return T
+     */
+    private function withoutPhpUnitsBuffers(\Closure $test): mixed
+    {
+        $buffers = ob_get_level();
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        try {
+            return $test();
+        } finally {
+            while (ob_get_level() < $buffers) {
+                ob_start();
             }
         }
     }

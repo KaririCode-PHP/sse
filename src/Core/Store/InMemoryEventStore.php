@@ -20,8 +20,9 @@ use KaririCode\Sse\Exception\InvalidCapacityException;
  * class, bounded by a capacity checked on construction.
  *
  * Preconditions: $capacity is at least 1 (InvalidConfigurationException,
- * 1611). Several server processes need a shared store (Redis, a database)
- * behind the same EventStore contract.
+ * 1611). The process must outlive the request: under php-fpm, and with
+ * several server processes, use a shared store (Redis, a database) behind the
+ * same EventStore contract.
  *
  * Thread-safety: not shared between processes; within one, use it from
  * fibers that do not interleave append() with since().
@@ -30,11 +31,19 @@ use KaririCode\Sse\Exception\InvalidCapacityException;
  *
  * Example:
  *
- *     $store = new InMemoryEventStore(capacity: 500);
- *     $store->append(SseEvent::message('a')->withId('1'));
- *     $store->append(SseEvent::message('b')->withId('2'));
- *     $store->since('1');    // [the event with id 2]
- *     $store->since('0');    // null: too old or unknown
+ * ```php
+ * use KaririCode\Sse\Core\Store\InMemoryEventStore;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $store = new InMemoryEventStore(capacity: 500);
+ * $store->append(SseEvent::message('a')->withId('1'));
+ * $store->append(SseEvent::message('b')->withId('2'));
+ *
+ * assert(count($store) === 2);
+ * assert($store->since('1')[0]->data === 'b');
+ * assert($store->since('2') === []);     // nothing missed
+ * assert($store->since('0') === null);   // too old, or never stored
+ * ```
  *
  * References: WHATWG HTML §9.2.4; ADR-005.
  *

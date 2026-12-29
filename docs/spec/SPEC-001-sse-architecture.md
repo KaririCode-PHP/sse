@@ -1,6 +1,6 @@
 # SPEC-001 — kariricode/sse Architecture
 
-**Version:** 6.0.0 · **Spec:** KaririCode 4.8.1 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
+**Version:** 6.x · **Spec:** KaririCode 4.11.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
 **Date:** 2026-11-27 (first written 2026-03-03)
 
 ## 1. Scope
@@ -12,7 +12,7 @@ request normalizer that lets kariricode/router route event-stream
 subscriptions. It does not read event streams (that is the browser's
 EventSource) and has no event loop (ADR-001).
 
-Dependencies: `kariricode/exception` ^2.1 (family bases, code table, the
+Dependencies: `kariricode/exception` ^3.0 (family bases, code table, the
 classification of a failure),
 `kariricode/router` ^6.0 and `psr/http-message` ^2.0, both imported only by
 `Integration\SseNormalizer`.
@@ -72,7 +72,8 @@ any write after `close()` throws `StreamClosedException` 1622, and a closed
 emitter cannot start again.
 `isConnected()` is false before `start()` and after `close()`; otherwise it
 asks `connection_aborted()` with the SAPI output and `feof()` on a given
-stream.
+stream. PHP updates `connection_aborted()` only when it writes, so a loop that
+waits for events calls `ping()`.
 
 ## 5. Replay
 
@@ -123,4 +124,4 @@ controls (E-047).
 ## 9. References
 
 WHATWG HTML §9.2; RFC 9110 §8.3, §12.4.2, §12.5.1; KaririCode Spec V4.3.3
-§8.4, §13, §20.1, §29, §31, §32; ADR-001 to ADR-005.
+§8.4, §13, §20.1, §29, §31, §32; ADR-001 to ADR-007.

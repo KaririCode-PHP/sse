@@ -28,10 +28,19 @@ use KaririCode\Sse\Event\SseEvent;
  *
  * Example:
  *
- *     $missed = $store->since($lastEventId);
- *     foreach ($missed ?? [SseEvent::named('snapshot', $state->json())] as $event) {
- *         $emitter->emit($event);
- *     }
+ * ```php
+ * use KaririCode\Sse\Core\Store\InMemoryEventStore;
+ * use KaririCode\Sse\Event\SseEvent;
+ *
+ * $store = new InMemoryEventStore(capacity: 2);
+ * foreach (['1', '2', '3'] as $id) {
+ *     $store->append(SseEvent::message("order {$id}")->withId($id));
+ * }
+ *
+ * $missed = $store->since('2');   // the Last-Event-ID the browser sent back
+ * assert($missed !== null && $missed[0]->data === 'order 3');
+ * assert($store->since('1') === null);   // already dropped: send a full snapshot instead
+ * ```
  *
  * References: WHATWG HTML §9.2.4 (Last-Event-ID); ADR-005.
  *

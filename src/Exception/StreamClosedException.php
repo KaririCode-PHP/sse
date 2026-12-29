@@ -25,8 +25,22 @@ use KaririCode\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $emitter->close();
- *     $emitter->emit($event);   // StreamClosedException SSE_1622
+ * ```php
+ * use KaririCode\Sse\Core\Emitter\SseEmitter;
+ * use KaririCode\Sse\Event\SseEvent;
+ * use KaririCode\Sse\Exception\StreamClosedException;
+ *
+ * $emitter = new SseEmitter(output: fopen('php://memory', 'w+'));
+ * $emitter->start();
+ * $emitter->close();
+ *
+ * try {
+ *     $emitter->emit(SseEvent::message('late'));
+ * } catch (StreamClosedException $refused) {
+ *     assert($refused->getCode() === 1622 && ! $emitter->isConnected());
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4, E-073 … E-076; WHATWG
  * HTML §9.2; ADR-003, ADR-007.
