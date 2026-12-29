@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation
+
+- SECURITY.md has a section on the supply chain: the runtime dependencies, the locks and
+  what CI and a release check.
+- The quality record says that the reviewer also wrote the wording of the corrections it
+  asked for.
+
 ## [6.1.0] — 2026-12-28
 
 ### Changed

@@ -70,6 +70,17 @@ Out of scope, by design:
 - Denial of service through many open connections: each stream holds a PHP
   worker or fiber (ADR-001); limit connections in the server or proxy.
 
+## Supply chain
+
+- Runtime dependencies: `kariricode/exception` (the bases of the exceptions), and
+  `kariricode/router` with `psr/http-message`, which only `SseNormalizer` uses.
+- `composer.lock` and `devkit.lock` are committed. `composer security` audits the
+  runtime and the toolchain, scans the tree for secrets and runs the fail-closed tests.
+- `composer sbom` writes a CycloneDX 1.5 document; CI keeps it as a build artifact.
+- CI checks the SHA-256 of KaririCode DevKit before it runs, pins every action by its
+  full commit SHA and runs the dependency review on pull requests.
+- Each release is a signed tag (Specification 4.11.0 §32.2).
+
 ## ASVS 5.0 requirement map
 
 The package declares level 1; level 2 rows are listed where it already

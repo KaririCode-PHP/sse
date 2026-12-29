@@ -40,7 +40,8 @@ which CI does not repeat. Coverage ran on the same revision in a container witho
 
 An independent reviewer decided these gates on 2026-12-28, on revision
 `a9634dc3605d219fdf92155c213a12b89208ec97`. The reviewer is an AI agent (Claude) that wrote
-one of the changes, the correction for compressed output, and none of the others.
+one of the changes, the correction for compressed output, and the wording of the
+corrections of documents that it asked for, and none of the others.
 Another such agent had reviewed the library in depth before.
 
 | Gate | Decision | What it rests on |
