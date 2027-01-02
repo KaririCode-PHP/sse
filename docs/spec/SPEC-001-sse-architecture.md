@@ -1,7 +1,7 @@
 # SPEC-001 — kariricode/sse Architecture
 
 **Version:** 6.x · **Spec:** KaririCode 4.11.0 · **ARFA:** 1.3, level 1 · **ASVS:** 5.0, level 1
-**Date:** 2026-11-27 (first written 2026-03-03)
+**Date:** 2027-01-02 (6.0.0: 2026-11-27; first written 2026-03-03)
 
 ## 1. Scope
 
