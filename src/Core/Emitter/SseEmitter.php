@@ -17,11 +17,11 @@ use KaririCode\Sse\Exception\WriteFailedException;
 /**
  * Writes Server-Sent Events to the PHP SAPI output, or to a stream given to
  * the constructor. With the SAPI output, start() sends the event-stream
- * headers (Content-Type, Cache-Control, Connection, and X-Accel-Buffering
- * for nginx), ends the output buffers and turns on implicit flushing; every
- * event is flushed as soon as it is written. A given stream gets no
- * headers, belongs to the caller and is not closed by close(), which suits
- * tests and servers that hand over the connection as a blocking stream. For
+ * headers (Content-Type, Cache-Control, and X-Accel-Buffering for nginx),
+ * ends the output buffers and turns on implicit flushing; every event is
+ * flushed as soon as it is written. A given stream gets no headers, belongs
+ * to the caller and is not closed by close(), which suits tests and servers
+ * that hand over the connection as a blocking stream. For
  * a server that gives a response object instead (Swoole, RoadRunner), write
  * the frames of EventSerializer to that object. SSE has no close frame: a
  * failed write is how the server learns that the client left, so the
@@ -219,7 +219,6 @@ final class SseEmitter implements Emitter
 
         header('Content-Type: text/event-stream');
         header('Cache-Control: no-cache');
-        header('Connection: keep-alive');
         header('X-Accel-Buffering: no');
         self::endOutputBuffers();
         ob_implicit_flush(true);

@@ -6,6 +6,17 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- The lines of data and comments are split without PCRE. With a `pcre.backtrack_limit` of a few
+  steps in php.ini, `preg_split()` failed and the text went out unsplit, so a line break in it
+  could forge a field. With the default limits of PHP it did not fail (50 MB of text were split).
+
+### Fixed
+
+- The emitter no longer sends `Connection: keep-alive`. That field belongs to the web server, and
+  HTTP/2 does not allow it. The built-in server of PHP sent it beside its own `Connection: close`.
+
 ### Documentation
 
 - SECURITY.md has a section on the supply chain: the runtime dependencies, the locks and
