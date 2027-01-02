@@ -62,6 +62,26 @@ final class EventSerializerTest extends TestCase
         self::assertMatchesRegularExpression('/\A(?:: [^\r\n]*\n)+\n\z/', $serializer->comment($text));
     }
 
+    /** preg_split() fails with this limit, and the text went out unsplit. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theLinesAreSplitWhateverTheLimitsOfPcreAre(): void
+    {
+        $serializer = new EventSerializer();
+        $event = SseEvent::message("ok\nevent: admin");
+        $limit = ini_set('pcre.backtrack_limit', '0');
+
+        try {
+            $frame = $serializer->serialize($event);
+            $comment = $serializer->comment("ok\r\nevent: admin");
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limit);
+        }
+
+        self::assertSame("data: ok\ndata: event: admin\n\n", $frame);
+        self::assertSame(": ok\n: event: admin\n\n", $comment);
+    }
+
     #[Test]
     public function commentsGetOneColonPerLine(): void
     {

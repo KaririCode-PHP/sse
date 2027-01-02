@@ -86,10 +86,13 @@ final class EventSerializer
     }
 
     /**
+     * The lines of a text, split without PCRE: no setting of php.ini can make
+     * this fail, and an unsplit text could forge a field (ADR-002).
+     *
      * @return list<string>
      */
     private static function lines(string $text): array
     {
-        return preg_split('/\r\n|\r|\n/', $text) ?: [$text];
+        return explode("\n", str_replace(["\r\n", "\r"], "\n", $text));
     }
 }

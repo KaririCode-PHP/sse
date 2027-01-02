@@ -53,8 +53,8 @@ ends a client recognises, so a value cannot carry a field of its own
 ```
 start()   SAPI output only: refuse if output started (1620); send
           Content-Type: text/event-stream, Cache-Control: no-cache,
-          Connection: keep-alive, X-Accel-Buffering: no; end the output
-          buffers; implicit flush on. Then write "retry: <ms>".
+          X-Accel-Buffering: no; end the output buffers; implicit flush
+          on. Then write "retry: <ms>".
 emit()    start if needed; serialize; write the whole frame; flush.
 ping()    start if needed; write ": ping".
 close()   close the stream the emitter opened; a given stream stays open.

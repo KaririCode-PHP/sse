@@ -74,6 +74,7 @@ final class SapiOutputTest extends TestCase
         self::assertStringContainsString("\r\ncontent-type: text/event-stream", $head);
         self::assertStringContainsString("\r\ncache-control: no-cache", $head);
         self::assertStringContainsString("\r\nx-accel-buffering: no", $head);
+        self::assertStringNotContainsString('keep-alive', $head, 'the web server alone decides the Connection field');
     }
 
     #[Test]
